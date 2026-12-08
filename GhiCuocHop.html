@@ -49,6 +49,7 @@
   .banner.show{display:block;}
   .banner.warn{background:var(--warn-bg); color:var(--warn-ink); border:1px solid #f0d99a;}
   .banner.err{background:var(--rec-soft); color:#7a2a22; border:1px solid #f0c3bd;}
+  .banner.info{background:#e7f3f4; color:#024e57; border:1px solid #b9dde0;}
 
   .card{
     background:var(--panel);
@@ -83,6 +84,7 @@
     animation: pulse 1.6s infinite;
   }
   .rec-button.paused{background:var(--muted);}
+  .rec-button.interrupted{background:#d98a00;}
   @keyframes pulse{
     0%{box-shadow:0 0 0 0 rgba(201,74,63,.45);}
     70%{box-shadow:0 0 0 16px rgba(201,74,63,0);}
@@ -98,6 +100,7 @@
   .dot.on{background:var(--rec);}
   .dot.ok{background:var(--ok);}
   .dot.busy{background:var(--accent);}
+  .dot.warn{background:#d98a00;}
   .timer{
     font-variant-numeric: tabular-nums;
     font-size:28px; font-weight:800; letter-spacing:.02em;
@@ -192,8 +195,10 @@
   .seg-time{color:var(--muted); font-weight:400;}
   .seg-status{font-size:11.5px; font-weight:700; padding:2px 8px; border-radius:999px;}
   .seg-status.pending{background:#eef1f4; color:var(--muted);}
+  .seg-status.recording{background:var(--rec-soft); color:var(--rec);}
   .seg-status.processing{background:#e7f3f4; color:var(--accent);}
   .seg-status.done{background:#e7f5ee; color:var(--ok);}
+  .seg-status.local{background:var(--warn-bg); color:var(--warn-ink);}
   .seg-status.error{background:var(--rec-soft); color:#7a2a22;}
   .placeholder-text{font-style:italic;color:var(--muted); font-size:13px;}
 
@@ -205,12 +210,14 @@
   <header>
     <div class="eyebrow">Công cụ nội bộ · Ban KSNB</div>
     <h1>Công cụ ghi âm và chuyển văn bản (Gemini AI)</h1>
-    <p class="sub">Ghi âm buổi làm việc, tự động chia đoạn nhỏ, mỗi đoạn tự động chuyển sang văn bản và lưu vào cơ sở dữ liệu (Google Sheet + Drive) ngay trong lúc họp - không cần tải file thủ công.</p>
+    <p class="sub">Ghi âm buổi làm việc, tự động chia đoạn nhỏ, mỗi đoạn tự động chuyển sang văn bản và lưu vào cơ sở dữ liệu (Google Sheet + Drive). Âm thanh được lưu tạm liên tục trong máy nên không mất khi có cuộc gọi đến hoặc khi trang bị đóng đột ngột.</p>
   </header>
 
   <div id="bannerInfo" class="banner warn show">
-    Âm thanh được ghi ngay trên trình duyệt của bạn, tự động chia thành từng đoạn. Mỗi đoạn ghi xong sẽ <strong>tự động được gửi tới Gemini để chuyển thành văn bản, rồi lưu vào Google Sheet/Drive của bạn qua Apps Script</strong> (cần cấu hình Gemini API Key và địa chỉ Apps Script Web App bên dưới trước khi bắt đầu). Nên thông báo rõ với người tham gia rằng âm thanh buổi làm việc sẽ được lưu lại, trước khi bắt đầu.
+    Âm thanh được ghi ngay trên trình duyệt và <strong>lưu tạm trong máy từng giây</strong>. Mỗi đoạn ghi xong sẽ tự gửi tới Gemini để chuyển thành văn bản rồi lưu vào Google Sheet/Drive qua Apps Script (cần nhập Gemini API Key và địa chỉ Apps Script bên dưới). Nếu bị gián đoạn (cuộc gọi, mất mạng, tắt trang), lần mở lại app sẽ tự khôi phục và xử lý tiếp. Nên thông báo rõ với người tham gia rằng âm thanh buổi làm việc sẽ được lưu lại, trước khi bắt đầu.
   </div>
+  <div id="bannerInterrupt" class="banner err"></div>
+  <div id="bannerNotice" class="banner info"></div>
   <div id="bannerRuntimeError" class="banner err"></div>
 
   <div class="card">
@@ -238,11 +245,13 @@
       <div class="field">
         <label>Độ dài mỗi đoạn ghi âm</label>
         <select id="segmentMinutesSelect">
+          <option value="5">5 phút</option>
           <option value="10">10 phút</option>
           <option value="15">15 phút</option>
           <option value="20" selected>20 phút (khuyến nghị)</option>
           <option value="30">30 phút</option>
         </select>
+        <span class="hint">Đoạn càng ngắn thì càng ít bị ảnh hưởng khi có sự cố.</span>
       </div>
       <div class="field">
         <label>Tên buổi làm việc (đặt tên file)</label>
@@ -263,11 +272,15 @@
       <div class="field" style="min-width:320px;">
         <label>Địa chỉ Google Apps Script Web App (backend lưu dữ liệu)</label>
         <input type="text" id="backendUrl" placeholder="https://script.google.com/macros/s/XXXXX/exec" />
-        <span class="hint">Xem hướng dẫn tạo backend ở cuối trang. Bỏ trống thì vẫn ghi âm/tải file thủ công như trước, không tự lưu vào Sheet.</span>
+        <span class="hint">Nếu bỏ trống, dữ liệu chỉ nằm tạm trong máy này, chưa vào Google Sheet/Drive.</span>
       </div>
       <div class="toggle">
-        <input type="checkbox" id="autoBackup" checked />
-        <label for="autoBackup">Ngoài lưu vào cơ sở dữ liệu, cũng tự tải ngay từng đoạn âm thanh về máy này (đề phòng sự cố)</label>
+        <input type="checkbox" id="autoBackup" />
+        <label for="autoBackup">Ngoài ra, tự tải từng đoạn âm thanh về máy (không bắt buộc, vì app đã tự lưu)</label>
+      </div>
+      <div class="toggle">
+        <input type="checkbox" id="wakeLockChk" />
+        <label for="wakeLockChk">Giữ màn hình luôn sáng khi đang ghi (tốn pin hơn, nhưng ít bị gián đoạn hơn)</label>
       </div>
     </div>
 
@@ -283,7 +296,7 @@
 
   <div class="card">
     <div class="panel-title">
-      <h2>Văn bản của buổi đang thực hiện</h2>
+      <h2>Văn bản của các đoạn trong phiên này</h2>
       <span class="wordcount" id="wordCount">0 từ</span>
     </div>
     <div id="transcript" class="transcript"><span class="placeholder">Văn bản từng đoạn sẽ tự hiện ra ở đây khi xử lý xong...</span></div>
@@ -292,7 +305,7 @@
       <button id="downloadAllAudioBtn" class="btn" disabled>Tải tất cả các đoạn âm thanh (máy này)</button>
       <button id="retryBtn" class="btn primary" disabled>Xử lý / thử lại đoạn chưa xong</button>
       <button id="downloadTextBtn" class="btn" disabled>Tải file văn bản (.txt)</button>
-      <button id="clearBtn" class="btn" disabled>Làm mới, thực hiện buổi mới</button>
+      <button id="clearBtn" class="btn" disabled>Dọn danh sách</button>
     </div>
   </div>
 
@@ -305,8 +318,8 @@
   </div>
 
   <footer>
-    Nếu chưa cấu hình Apps Script Web App, dữ liệu vẫn chỉ tồn tại trong trình duyệt cho tới khi bạn tải file - đóng trang trước khi tải sẽ mất dữ liệu.<br />
-    Khi đã cấu hình, mỗi đoạn tự động lưu vào Sheet/Drive ngay trong lúc họp, không phụ thuộc vào việc tải file thủ công nữa.<br />
+    Mỗi giây ghi âm đều được lưu tạm trong bộ nhớ của trình duyệt. Đoạn nào đã lưu xong vào Google Sheet/Drive thì bản tạm trong máy tự xóa; đoạn nào chưa xong thì được giữ lại cho tới khi xử lý xong.<br />
+    Nếu xóa dữ liệu duyệt web, dùng chế độ ẩn danh, hoặc điện thoại hết dung lượng, bản lưu tạm có thể không giữ được.<br />
     Luôn đọc lại và đối chiếu văn bản do AI tạo ra với ghi chép tay trước khi đưa vào biên bản chính thức.
   </footer>
 </div>
@@ -335,29 +348,38 @@
   const apiKeyInput = document.getElementById('apiKey');
   const backendUrlInput = document.getElementById('backendUrl');
   const autoBackupChk = document.getElementById('autoBackup');
+  const wakeLockChk = document.getElementById('wakeLockChk');
   const bannerRuntimeError = document.getElementById('bannerRuntimeError');
+  const bannerInterrupt = document.getElementById('bannerInterrupt');
+  const bannerNotice = document.getElementById('bannerNotice');
   const transcribeStatusEl = document.getElementById('transcribeStatus');
   const segmentsListEl = document.getElementById('segmentsList');
   const refreshDbBtn = document.getElementById('refreshDbBtn');
   const dbListEl = document.getElementById('dbList');
 
+  const originalTitle = document.title;
+
   let mediaRecorder = null;
   let stream = null;
-  let rotating = false;
-  let segments = []; // {index, blob, startMs, endMs, text, error, status, dbError}
+  let currentSeg = null;
+  let segments = []; // mỗi phần tử: một đoạn ghi âm (xem hàm startNewSegmentRecorder)
   let segmentIndex = 0;
   let segmentMinutes = 20;
-  let transcriptText = '';
-  let state = 'idle'; // idle | recording | paused | stopped
+  let sessionId = '';
+  let currentSessionName = '';
+  let currentLang = 'vi';
+  let state = 'idle'; // idle | recording | paused | interrupted | stopped
   let startTime = null;
   let elapsedBeforePause = 0;
   let timerInterval = null;
-  let segmentTimer = null;
+  let interruptRetryTimer = null;
+  let resumingNow = false;
+  let wakeLock = null;
   let processingQueue = [];
   let queueRunning = false;
   let dbTextCache = {};
 
-  // Khôi phục cấu hình đã lưu trước đó trên trình duyệt này
+  // ---------- Khôi phục cấu hình đã lưu trước đó trên trình duyệt này ----------
   try{
     const savedKey = localStorage.getItem('ksnb_gemini_api_key');
     if(savedKey) apiKeyInput.value = savedKey;
@@ -376,6 +398,7 @@
     try{ localStorage.setItem('ksnb_backend_url', backendUrlInput.value.trim()); }catch(e){}
   });
 
+  // ---------- Tiện ích chung ----------
   function pad(n){return n.toString().padStart(2,'0');}
   function fmtElapsed(ms){
     const totalSec = Math.floor(ms/1000);
@@ -385,14 +408,35 @@
     return pad(h)+':'+pad(m)+':'+pad(s);
   }
   function currentElapsedMs(){
-    return elapsedBeforePause + (state==='recording' ? (Date.now()-startTime) : 0);
+    const counting = (state==='recording' || state==='interrupted');
+    return elapsedBeforePause + (counting ? (Date.now()-startTime) : 0);
+  }
+  function sleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
+  function escapeHtmlSimple(str){
+    const d = document.createElement('div'); d.textContent = str; return d.innerHTML;
+  }
+  function slug(str){
+    return String(str||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').replace(/Đ/g,'D')
+      .replace(/[^a-zA-Z0-9_\-]/g,'_').replace(/_+/g,'_');
+  }
+  function extFor(type){
+    if(/mp4|aac/i.test(type||'')) return '.m4a';
+    if(/ogg/i.test(type||'')) return '.ogg';
+    return '.webm';
+  }
+  function segFileName(seg){
+    return slug(seg.sessionName || 'PhienLamViec') + '_doan' + String(seg.index+1).padStart(2,'0') + extFor(seg.mimeType);
+  }
+  function sortedSegments(){
+    return segments.slice().sort(function(a,b){
+      return ((a.startedEpoch||0) - (b.startedEpoch||0)) || (a.index - b.index);
+    });
   }
 
   function setStatus(text, dotClass){
     statusText.textContent = text;
     statusDot.className = 'dot' + (dotClass ? ' '+dotClass : '');
   }
-
   function showRuntimeError(html){
     bannerRuntimeError.innerHTML = html;
     bannerRuntimeError.classList.add('show');
@@ -401,14 +445,118 @@
     bannerRuntimeError.classList.remove('show');
     bannerRuntimeError.innerHTML = '';
   }
-  function escapeHtmlSimple(str){
-    const d = document.createElement('div'); d.textContent = str; return d.innerHTML;
+  function showInterruptBanner(html){
+    bannerInterrupt.innerHTML = html;
+    bannerInterrupt.classList.add('show');
+  }
+  function clearInterruptBanner(){
+    bannerInterrupt.classList.remove('show');
+    bannerInterrupt.innerHTML = '';
+    document.title = originalTitle;
+  }
+  function showNotice(html){
+    bannerNotice.innerHTML = html;
+    bannerNotice.classList.add('show');
+  }
+  function clearNotice(){
+    bannerNotice.classList.remove('show');
+    bannerNotice.innerHTML = '';
   }
 
   function updateTimer(){
     timerEl.textContent = fmtElapsed(currentElapsedMs());
   }
 
+  // ---------- Lưu tạm trong máy (IndexedDB) ----------
+  let dbPromise = null;
+  function openDb(){
+    if(dbPromise) return dbPromise;
+    dbPromise = new Promise(function(resolve){
+      try{
+        if(!window.indexedDB){ resolve(null); return; }
+        const r = indexedDB.open('ksnb_ghiam_v1', 1);
+        r.onupgradeneeded = function(){
+          const db = r.result;
+          db.createObjectStore('segments', {keyPath:'key'});
+          const c = db.createObjectStore('chunks', {keyPath:'id', autoIncrement:true});
+          c.createIndex('segKey','segKey',{unique:false});
+        };
+        r.onsuccess = function(){ resolve(r.result); };
+        r.onerror = function(){ resolve(null); };
+        r.onblocked = function(){ resolve(null); };
+      }catch(e){ resolve(null); }
+    });
+    return dbPromise;
+  }
+  function idbRun(storeNames, mode, fn){
+    return openDb().then(function(db){
+      if(!db) return null;
+      return new Promise(function(resolve, reject){
+        const tx = db.transaction(storeNames, mode);
+        tx.oncomplete = function(){ resolve(true); };
+        tx.onerror = function(){ reject(tx.error); };
+        tx.onabort = function(){ reject(tx.error); };
+        fn(tx);
+      });
+    });
+  }
+  function segToRecord(seg){
+    return {
+      key: seg.key, sessionId: seg.sessionId, sessionName: seg.sessionName, lang: seg.lang,
+      index: seg.index, startMs: seg.startMs, endMs: seg.endMs,
+      startedAt: seg.startedAt, startedEpoch: seg.startedEpoch,
+      status: seg.status, text: seg.text, error: seg.error, dbError: seg.dbError,
+      dbId: seg.dbId, dbTextSaved: seg.dbTextSaved, mimeType: seg.mimeType,
+      updatedAt: Date.now()
+    };
+  }
+  function idbPutSegment(seg){
+    return idbRun(['segments'], 'readwrite', function(tx){
+      tx.objectStore('segments').put(segToRecord(seg));
+    }).catch(function(e){ console.warn('Không lưu tạm được thông tin đoạn:', e); });
+  }
+  function idbAddChunk(segKey, blob){
+    return idbRun(['chunks'], 'readwrite', function(tx){
+      tx.objectStore('chunks').add({segKey: segKey, blob: blob});
+    }).catch(function(e){ console.warn('Không lưu tạm được dữ liệu âm thanh:', e); });
+  }
+  function idbGetAllSegments(){
+    return openDb().then(function(db){
+      if(!db) return [];
+      return new Promise(function(resolve, reject){
+        const req = db.transaction('segments','readonly').objectStore('segments').getAll();
+        req.onsuccess = function(){ resolve(req.result || []); };
+        req.onerror = function(){ reject(req.error); };
+      });
+    }).catch(function(){ return []; });
+  }
+  function idbGetChunks(segKey){
+    return openDb().then(function(db){
+      if(!db) return [];
+      return new Promise(function(resolve, reject){
+        const req = db.transaction('chunks','readonly').objectStore('chunks').index('segKey').getAll(IDBKeyRange.only(segKey));
+        req.onsuccess = function(){
+          const arr = req.result || [];
+          arr.sort(function(a,b){ return a.id - b.id; });
+          resolve(arr);
+        };
+        req.onerror = function(){ reject(req.error); };
+      });
+    }).catch(function(){ return []; });
+  }
+  function idbDeleteSegment(segKey){
+    return idbRun(['segments','chunks'], 'readwrite', function(tx){
+      tx.objectStore('segments').delete(segKey);
+      const chunkStore = tx.objectStore('chunks');
+      const req = chunkStore.index('segKey').openKeyCursor(IDBKeyRange.only(segKey));
+      req.onsuccess = function(){
+        const cur = req.result;
+        if(cur){ chunkStore.delete(cur.primaryKey); cur.continue(); }
+      };
+    }).catch(function(e){ console.warn('Không xóa được bản tạm:', e); });
+  }
+
+  // ---------- Hiển thị ----------
   function renderTranscript(){
     if(!transcriptText){
       transcriptEl.innerHTML = '<span class="placeholder">Văn bản từng đoạn sẽ tự hiện ra ở đây khi xử lý xong...</span>';
@@ -420,10 +568,18 @@
     const words = transcriptText.trim().split(/\s+/).filter(Boolean).length;
     wordCountEl.textContent = words + ' từ';
   }
+  let transcriptText = '';
+
+  function segTitle(seg){
+    return (seg.sessionName ? seg.sessionName + ' · ' : '') + 'Đoạn ' + (seg.index+1);
+  }
+  function segClock(seg){
+    try{ return new Date(seg.startedAt).toLocaleString('vi-VN'); }catch(e){ return ''; }
+  }
 
   function renderCombinedTranscript(){
-    const parts = segments.slice().sort(function(a,b){return a.index-b.index;}).map(function(seg){
-      const label = 'Đoạn ' + (seg.index+1) + ' (' + fmtElapsed(seg.startMs) + ' – ' + fmtElapsed(seg.endMs) + ')';
+    const parts = sortedSegments().filter(function(seg){ return seg.status !== 'recording'; }).map(function(seg){
+      const label = segTitle(seg) + ' (' + fmtElapsed(seg.startMs) + ' – ' + fmtElapsed(seg.endMs) + ') · ' + segClock(seg);
       if(seg.text) return '----- ' + label + ' -----\n' + seg.text;
       if(seg.error) return '----- ' + label + ' -----\n[LỖI - chưa chuyển được: ' + seg.error + ']';
       return '----- ' + label + ' -----\n[Chưa xử lý]';
@@ -433,48 +589,52 @@
   }
 
   const STATUS_LABEL = {
-    pending: 'Chưa xử lý',
+    recording: 'Đang ghi...',
+    pending: 'Chờ xử lý',
     processing: 'Đang xử lý...',
     done: 'Đã lưu vào CSDL',
-    error: 'Lỗi'
+    local: 'Mới lưu trong máy',
+    error: 'Lỗi - chưa xong'
   };
 
   function renderSegmentsList(){
     if(segments.length===0){ segmentsListEl.innerHTML=''; return; }
-    const rows = segments.slice().sort(function(a,b){return a.index-b.index;}).map(function(seg){
-      const label = 'Đoạn ' + (seg.index+1);
+    const rows = sortedSegments().map(function(seg){
       const timeLabel = fmtElapsed(seg.startMs) + ' – ' + fmtElapsed(seg.endMs);
       const statusClass = seg.status || 'pending';
       const statusLabel = STATUS_LABEL[statusClass] || statusClass;
+      const recoveredNote = seg.recovered ? ' <span class="seg-time">(khôi phục sau sự cố)</span>' : '';
       const errNote = seg.error ? ('<div style="color:#7a2a22; margin-top:4px;">' + escapeHtmlSimple(seg.error) + '</div>') : '';
       const dbErrNote = seg.dbError ? ('<div style="color:#7a2a22; margin-top:4px;">Chưa lưu được vào CSDL: ' + escapeHtmlSimple(seg.dbError) + '</div>') : '';
+      const dlBtn = seg.blob ? ('<button class="btn small" data-seg-download="'+seg.key+'">Tải âm thanh</button>') : '';
       return '<div class="seg-row"><div class="seg-row-top">'+
-        '<span class="seg-label">'+label+'</span><span class="seg-time">'+timeLabel+'</span>'+
+        '<span class="seg-label">'+escapeHtmlSimple(segTitle(seg))+recoveredNote+'</span>'+
+        '<span class="seg-time">'+escapeHtmlSimple(segClock(seg))+' · '+timeLabel+'</span>'+
         '<span class="seg-status '+statusClass+'">'+statusLabel+'</span>'+
-        '<button class="btn small" data-seg-download="'+seg.index+'">Tải âm thanh</button>'+
+        dlBtn+
         '</div>'+errNote+dbErrNote+'</div>';
     }).join('');
     segmentsListEl.innerHTML = rows;
     segmentsListEl.querySelectorAll('[data-seg-download]').forEach(function(btn){
       btn.addEventListener('click', function(){
-        const idx = parseInt(btn.getAttribute('data-seg-download'), 10);
-        const seg = segments.find(function(s){ return s.index===idx; });
-        if(seg) downloadBlob(seg.blob, safeFileBase()+'_doan'+String(idx+1).padStart(2,'0')+'.webm');
+        const key = btn.getAttribute('data-seg-download');
+        const seg = segments.find(function(s){ return s.key===key; });
+        if(seg && seg.blob) downloadBlob(seg.blob, segFileName(seg));
       });
     });
+    downloadAllAudioBtn.disabled = !segments.some(function(s){ return s.blob; });
+    downloadTextBtn.disabled = !segments.some(function(s){ return s.text; });
+    retryBtn.disabled = !segments.some(function(s){ return s.status!=='done' && s.status!=='recording'; });
+    clearBtn.disabled = (segments.length===0) || (state==='recording' || state==='paused' || state==='interrupted');
   }
 
   function buildTranscriptText(){
+    const names = Array.from(new Set(segments.map(function(s){ return s.sessionName; }).filter(Boolean)));
     const header = 'VĂN BẢN CHUYỂN ĐỔI TỰ ĐỘNG (do Gemini AI chuyển từ âm thanh - CẦN ĐỐI CHIẾU, CHỈNH SỬA TRƯỚC KHI DÙNG CHÍNH THỨC)\n' +
-      'Buổi: ' + (sessionNameInput.value.trim() || '(chưa đặt tên)') + '\n' +
+      'Buổi: ' + (names.join('; ') || '(chưa đặt tên)') + '\n' +
       'Tạo lúc: ' + new Date().toLocaleString('vi-VN') + '\n' +
       '----------------------------------------\n\n';
     return header + transcriptText + '\n';
-  }
-
-  function safeFileBase(){
-    const name = sessionNameInput.value.trim() || 'PhienLamViec_' + new Date().toISOString().slice(0,10);
-    return name.replace(/[^a-zA-Z0-9_\-]/g,'_');
   }
 
   function downloadBlob(blob, filename){
@@ -486,10 +646,8 @@
   }
 
   function downloadAllSegments(){
-    segments.slice().sort(function(a,b){return a.index-b.index;}).forEach(function(seg, i){
-      setTimeout(function(){
-        downloadBlob(seg.blob, safeFileBase()+'_doan'+String(seg.index+1).padStart(2,'0')+'.webm');
-      }, i*400);
+    sortedSegments().filter(function(s){ return s.blob; }).forEach(function(seg, i){
+      setTimeout(function(){ downloadBlob(seg.blob, segFileName(seg)); }, i*400);
     });
   }
 
@@ -505,67 +663,167 @@
     });
   }
 
-  // ---------- Ghi âm theo từng đoạn (tự động xoay vòng MediaRecorder) ----------
+  // ---------- Giữ màn hình sáng (tùy chọn) ----------
+  async function acquireWakeLock(){
+    try{
+      if(wakeLockChk.checked && 'wakeLock' in navigator && !wakeLock){
+        wakeLock = await navigator.wakeLock.request('screen');
+        wakeLock.addEventListener('release', function(){ wakeLock = null; });
+      }
+    }catch(e){ wakeLock = null; }
+  }
+  function releaseWakeLock(){
+    try{ if(wakeLock){ wakeLock.release(); } }catch(e){}
+    wakeLock = null;
+  }
+
+  // ---------- Ghi âm theo từng đoạn ----------
+  function attachStreamWatchers(){
+    const track = stream && stream.getAudioTracks()[0];
+    if(!track) return;
+    track.onended = function(){
+      if(stream && stream.getAudioTracks()[0]===track){
+        beginInterruption('Micro bị ngắt (thường do có cuộc gọi đến hoặc ứng dụng khác chiếm micro).');
+      }
+    };
+    track.onmute = function(){
+      if(state==='recording'){
+        showNotice('Micro đang tạm bị khóa (có thể đang có cuộc gọi). Âm thanh trong lúc này có thể bị trống.');
+      }
+    };
+    track.onunmute = function(){ clearNotice(); };
+  }
 
   function startNewSegmentRecorder(){
-    const chunks = [];
+    const idx = segmentIndex;
     const rec = new MediaRecorder(stream);
-    const myIndex = segmentIndex;
-    const startMs = currentElapsedMs();
-    rec.ondataavailable = function(e){ if(e.data && e.data.size>0) chunks.push(e.data); };
-    rec.onstop = function(){
-      const blob = new Blob(chunks, {type:'audio/webm'});
-      const endMs = currentElapsedMs();
-      const segObj = {index: myIndex, blob, startMs, endMs, text:null, error:null, status:'pending', dbError:null};
-      segments.push(segObj);
-      renderSegmentsList();
-      if(autoBackupChk.checked){
-        downloadBlob(blob, safeFileBase()+'_doan'+String(myIndex+1).padStart(2,'0')+'.webm');
+    const nowElapsed = currentElapsedMs();
+    const seg = {
+      key: sessionId + '_' + idx,
+      sessionId: sessionId, sessionName: currentSessionName, lang: currentLang,
+      index: idx, startMs: nowElapsed, endMs: nowElapsed,
+      startedAt: new Date().toISOString(), startedEpoch: Date.now(),
+      status: 'recording', text: null, error: null, dbError: null,
+      dbId: null, dbTextSaved: false, mimeType: rec.mimeType || 'audio/webm',
+      blob: null, chunks: [], queued: false, recovered: false
+    };
+    segments.push(seg);
+    currentSeg = seg;
+    rec._chain = idbPutSegment(seg);
+    rec.ondataavailable = function(e){
+      if(e.data && e.data.size>0){
+        seg.chunks.push(e.data);
+        seg.endMs = currentElapsedMs();
+        rec._chain = rec._chain.then(function(){ return idbAddChunk(seg.key, e.data); })
+                               .then(function(){ return idbPutSegment(seg); });
       }
-      enqueueSegmentProcessing(segObj);
-      if(rotating){
-        rotating = false;
-        segmentIndex++;
-        startNewSegmentRecorder();
+    };
+    rec.onerror = function(){
+      beginInterruption('Bộ ghi âm báo lỗi.');
+    };
+    rec.onstop = async function(){
+      try{ await rec._chain; }catch(e){}
+      const reason = rec._reason;
+      if(seg.chunks.length===0){
+        segments = segments.filter(function(s){ return s!==seg; });
+        await idbDeleteSegment(seg.key);
       } else {
+        seg.blob = new Blob(seg.chunks, {type: seg.mimeType});
+        seg.chunks = [];
+        seg.status = 'pending';
+        await idbPutSegment(seg);
+        if(autoBackupChk.checked){ downloadBlob(seg.blob, segFileName(seg)); }
+        enqueueSegmentProcessing(seg);
+      }
+      renderSegmentsList();
+
+      if(reason==='user'){
         finalizeStoppedUI();
+      } else if(reason==='rotate'){
+        if(state!=='recording'){ finalizeStoppedUI(); return; }
+        try{
+          segmentIndex++;
+          startNewSegmentRecorder();
+        }catch(err){
+          beginInterruption('Không mở được đoạn ghi mới.');
+        }
+      } else if(reason==='interrupt'){
+        // đã xử lý trong beginInterruption
+      } else {
+        beginInterruption('Ghi âm bị dừng ngoài ý muốn.');
       }
     };
     rec.start(1000);
     mediaRecorder = rec;
+    renderSegmentsList();
   }
 
   function rotateSegment(){
+    if(state!=='recording' || !mediaRecorder || mediaRecorder.state==='inactive' || mediaRecorder._reason) return;
+    mediaRecorder._reason = 'rotate';
+    try{ mediaRecorder.stop(); }catch(e){ beginInterruption('Không cắt được đoạn ghi.'); }
+  }
+
+  function tick(){
+    updateTimer();
     if(state!=='recording') return;
-    if(mediaRecorder && mediaRecorder.state !== 'inactive'){
-      rotating = true;
-      mediaRecorder.stop();
+    const rec = mediaRecorder;
+    const track = stream && stream.getAudioTracks()[0];
+    if(!rec || !track || track.readyState==='ended' || (rec.state==='inactive' && !rec._reason)){
+      beginInterruption('Micro hoặc bộ ghi âm đã ngừng hoạt động.');
+      return;
+    }
+    if(currentSeg && rec.state==='recording' && !rec._reason &&
+       (currentElapsedMs() - currentSeg.startMs) >= segmentMinutes*60*1000){
+      rotateSegment();
     }
   }
 
   async function startRecording(){
+    if(!backendUrlInput.value.trim() || !apiKeyInput.value.trim()){
+      const missing = [];
+      if(!backendUrlInput.value.trim()) missing.push('địa chỉ Apps Script (chưa có thì dữ liệu chỉ nằm tạm trong máy)');
+      if(!apiKeyInput.value.trim()) missing.push('Gemini API Key (chưa có thì chưa ra văn bản)');
+      if(!confirm('Bạn chưa nhập: ' + missing.join('; ') + '.\nVẫn bắt đầu ghi âm?')) return;
+    }
     try{
       stream = await navigator.mediaDevices.getUserMedia({audio:true});
     }catch(err){
       alert('Không thể truy cập micro. Vui lòng cho phép quyền micro cho trang này rồi thử lại.');
       return;
     }
-    segments = [];
+    segments = segments.filter(function(s){ return s.status!=='done'; });
     segmentIndex = 0;
-    rotating = false;
-    transcriptText = '';
-    clearRuntimeError();
-    segmentsListEl.innerHTML = '';
+    clearRuntimeError(); clearInterruptBanner(); clearNotice();
 
-    segmentMinutes = parseInt(segmentMinutesSelect.value, 10) || 20;
+    segmentMinutes = parseFloat(segmentMinutesSelect.value) || 20;
+    currentLang = langSelect.value;
+    const d = new Date();
+    currentSessionName = sessionNameInput.value.trim() ||
+      ('GhiAm_' + d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate()) + '_' + pad(d.getHours()) + 'h' + pad(d.getMinutes()));
+    sessionId = String(Date.now());
 
     state = 'recording';
     startTime = Date.now();
     elapsedBeforePause = 0;
-    renderTranscript();
+    attachStreamWatchers();
+    try{
+      startNewSegmentRecorder();
+    }catch(err){
+      state = 'idle';
+      try{ stream.getTracks().forEach(function(t){ t.stop(); }); }catch(e){}
+      alert('Trình duyệt này không khởi động được bộ ghi âm: ' + ((err && err.message) || err));
+      return;
+    }
 
-    startNewSegmentRecorder();
+    setRecordingUI();
+    acquireWakeLock();
+    clearInterval(timerInterval);
+    timerInterval = setInterval(tick, 500);
+    updateTimer();
+  }
 
+  function setRecordingUI(){
     recBtn.className = 'rec-button recording';
     waveform.classList.add('active');
     setStatus('Đang ghi âm', 'on');
@@ -573,16 +831,11 @@
     pauseBtn.disabled = false;
     pauseBtn.style.display = 'inline-block';
     resumeBtn.style.display = 'none';
+    resumeBtn.textContent = 'Tiếp tục';
     stopBtn.disabled = false;
-    downloadAllAudioBtn.disabled = true;
-    retryBtn.disabled = true;
-    downloadTextBtn.disabled = true;
-    clearBtn.disabled = true;
     langSelect.disabled = true;
     segmentMinutesSelect.disabled = true;
-
-    timerInterval = setInterval(updateTimer, 500);
-    segmentTimer = setInterval(rotateSegment, segmentMinutes*60*1000);
+    renderSegmentsList();
   }
 
   function pauseRecording(){
@@ -596,68 +849,124 @@
     pauseBtn.style.display = 'none';
     resumeBtn.style.display = 'inline-block';
     resumeBtn.disabled = false;
+    resumeBtn.textContent = 'Tiếp tục';
     clearInterval(timerInterval);
-    clearInterval(segmentTimer);
+    renderSegmentsList();
   }
 
   function resumeRecording(){
     if(state!=='paused') return;
-    if(mediaRecorder && mediaRecorder.state==='paused'){ mediaRecorder.resume(); }
+    const track = stream && stream.getAudioTracks()[0];
+    const deadMic = !track || track.readyState==='ended' || !mediaRecorder || mediaRecorder.state==='inactive';
+    if(!deadMic && mediaRecorder.state==='paused'){ mediaRecorder.resume(); }
     startTime = Date.now();
     state = 'recording';
-    recBtn.className = 'rec-button recording';
-    waveform.classList.add('active');
-    setStatus('Đang ghi âm', 'on');
-    pauseBtn.style.display = 'inline-block';
-    resumeBtn.style.display = 'none';
-    timerInterval = setInterval(updateTimer, 500);
-    segmentTimer = setInterval(rotateSegment, segmentMinutes*60*1000);
+    timerInterval = setInterval(tick, 500);
+    setRecordingUI();
+    if(deadMic){ beginInterruption('Micro đã bị ngắt trong lúc tạm dừng.'); }
+  }
+
+  // ---------- Xử lý gián đoạn (cuộc gọi đến, micro bị chiếm...) ----------
+  function beginInterruption(reason){
+    if(state!=='recording') return;
+    state = 'interrupted';
+    const rec = mediaRecorder;
+    if(rec && rec.state!=='inactive'){
+      rec._reason = 'interrupt';
+      try{ rec.stop(); }catch(e){}
+    }
+    try{ if(stream){ stream.getTracks().forEach(function(t){ t.stop(); }); } }catch(e){}
+
+    recBtn.className = 'rec-button interrupted';
+    waveform.classList.remove('active');
+    setStatus('Bị gián đoạn - đang chờ ghi tiếp', 'warn');
+    pauseBtn.style.display = 'none';
+    resumeBtn.style.display = 'inline-block';
+    resumeBtn.disabled = false;
+    resumeBtn.textContent = 'Tiếp tục ghi âm ngay';
+    showInterruptBanner('<strong>Ghi âm đang bị gián đoạn.</strong> ' + escapeHtmlSimple(reason) +
+      ' Phần đã ghi <strong>đã được lưu an toàn</strong>. Ứng dụng sẽ tự ghi tiếp khi micro rảnh; hoặc bấm "Tiếp tục ghi âm ngay". Khi cuộc gọi xong, hãy mở lại trang này.');
+    document.title = '⚠ Gián đoạn - ' + originalTitle;
+    try{ if(navigator.vibrate) navigator.vibrate([200,100,200]); }catch(e){}
+
+    clearInterval(interruptRetryTimer);
+    interruptRetryTimer = setInterval(function(){ tryResumeAfterInterruption(false); }, 4000);
+    renderSegmentsList();
+  }
+
+  async function tryResumeAfterInterruption(manual){
+    if(state!=='interrupted' || resumingNow) return;
+    resumingNow = true;
+    try{
+      const s = await navigator.mediaDevices.getUserMedia({audio:true});
+      if(state!=='interrupted'){ s.getTracks().forEach(function(t){ t.stop(); }); return; }
+      stream = s;
+      attachStreamWatchers();
+      segmentIndex++;
+      state = 'recording';
+      startNewSegmentRecorder();
+      clearInterval(interruptRetryTimer);
+      clearInterruptBanner();
+      setRecordingUI();
+      acquireWakeLock();
+      showNotice('Đã tự ghi tiếp lúc ' + new Date().toLocaleTimeString('vi-VN') + ' (sang đoạn mới). Phần trước đó đã được lưu.');
+    }catch(err){
+      if(manual){
+        alert('Chưa mở lại được micro (có thể cuộc gọi vẫn đang diễn ra). Ứng dụng sẽ tiếp tục tự thử.');
+      }
+    }finally{
+      resumingNow = false;
+    }
   }
 
   function stopRecording(){
     if(state==='idle' || state==='stopped') return;
-    if(state==='recording'){ elapsedBeforePause += Date.now()-startTime; }
+    const prev = state;
+    if(prev==='recording' || prev==='interrupted'){ elapsedBeforePause += Date.now()-startTime; }
     clearInterval(timerInterval);
-    clearInterval(segmentTimer);
-    rotating = false;
-    const wasPaused = (state==='paused');
+    clearInterval(interruptRetryTimer);
     state = 'stopped';
+    releaseWakeLock();
+    clearInterruptBanner();
     if(mediaRecorder && mediaRecorder.state!=='inactive'){
-      mediaRecorder.stop();
-    } else if(wasPaused){
+      mediaRecorder._reason = 'user';
+      try{ mediaRecorder.stop(); }catch(e){ finalizeStoppedUI(); }
+    } else {
       finalizeStoppedUI();
     }
-    if(stream){ stream.getTracks().forEach(function(t){t.stop();}); }
+    try{ if(stream){ stream.getTracks().forEach(function(t){ t.stop(); }); } }catch(e){}
   }
 
   function finalizeStoppedUI(){
     recBtn.className = 'rec-button idle';
     waveform.classList.remove('active');
     setStatus('Đã kết thúc - các đoạn đang/đã được xử lý bên dưới', 'ok');
-    startBtn.disabled = true;
-    pauseBtn.disabled = true; pauseBtn.style.display='inline-block'; resumeBtn.style.display='none';
+    startBtn.disabled = false;
+    pauseBtn.disabled = true; pauseBtn.style.display='inline-block';
+    resumeBtn.style.display='none';
     stopBtn.disabled = true;
-    clearBtn.disabled = false;
-    downloadAllAudioBtn.disabled = (segments.length===0);
-    retryBtn.disabled = (segments.length===0);
+    langSelect.disabled = false; segmentMinutesSelect.disabled = false;
+    renderSegmentsList();
   }
 
-  function resetAll(){
-    state='idle'; segments=[]; segmentIndex=0; rotating=false; transcriptText='';
-    elapsedBeforePause=0; timerEl.textContent='00:00:00';
-    clearRuntimeError(); transcribeStatusEl.textContent=''; segmentsListEl.innerHTML='';
+  async function cleanList(){
+    const unfinished = segments.filter(function(s){ return s.status!=='done'; });
+    if(unfinished.length>0){
+      if(!confirm('Còn ' + unfinished.length + ' đoạn CHƯA lưu xong vào cơ sở dữ liệu. Dọn danh sách sẽ XÓA luôn bản tạm trong máy của các đoạn này và không lấy lại được. Vẫn xóa?')) return;
+      for(const s of unfinished){ await idbDeleteSegment(s.key); }
+    }
+    segments = [];
     processingQueue = [];
+    transcriptText = '';
+    transcribeStatusEl.textContent = '';
+    clearRuntimeError(); clearNotice();
+    timerEl.textContent = '00:00:00';
     renderTranscript();
-    recBtn.className='rec-button idle';
+    renderSegmentsList();
     setStatus('Sẵn sàng','');
-    startBtn.disabled=false; pauseBtn.disabled=true; stopBtn.disabled=true;
-    downloadAllAudioBtn.disabled=true; retryBtn.disabled=true; downloadTextBtn.disabled=true; clearBtn.disabled=true;
-    langSelect.disabled=false; segmentMinutesSelect.disabled=false;
-    pauseBtn.style.display='inline-block'; resumeBtn.style.display='none';
   }
 
   // ---------- Gemini: chuyển 1 đoạn âm thanh thành văn bản ----------
-
   async function geminiUploadFile(blob, apiKey, mimeType){
     const numBytes = blob.size;
     const startRes = await fetch('https://generativelanguage.googleapis.com/upload/v1beta/files?key=' + encodeURIComponent(apiKey), {
@@ -699,7 +1008,7 @@
     let info = null;
     let tries = 0;
     while(st === 'PROCESSING' && tries < 60){
-      await new Promise(function(r){setTimeout(r, 2500);});
+      await sleep(2500);
       const res = await fetch('https://generativelanguage.googleapis.com/v1beta/' + fileName + '?key=' + encodeURIComponent(apiKey));
       if(!res.ok){
         const t = await res.text().catch(function(){return '';});
@@ -747,43 +1056,69 @@
     return text;
   }
 
-  // ---------- Lưu 1 đoạn vào backend (Apps Script -> Sheet + Drive) ----------
-
-  async function saveSegmentToDatabase(seg){
+  // ---------- Gọi backend (Apps Script -> Sheet + Drive) ----------
+  async function postBackend(payload){
     const backendUrl = backendUrlInput.value.trim();
-    if(!backendUrl){ seg.dbError = null; return; } // chưa cấu hình backend, bỏ qua, không tính là lỗi
+    const ctrl = new AbortController();
+    const to = setTimeout(function(){ ctrl.abort(); }, 180000);
     try{
-      const base64 = await blobToBase64(seg.blob);
-      const payload = {
-        action: 'addSegment',
-        session: sessionNameInput.value.trim() || safeFileBase(),
-        segmentIndex: seg.index,
-        startLabel: fmtElapsed(seg.startMs),
-        endLabel: fmtElapsed(seg.endMs),
-        timestamp: new Date().toISOString(),
-        text: seg.text || '',
-        audioBase64: base64,
-        mimeType: seg.blob.type || 'audio/webm',
-        filename: safeFileBase() + '_doan' + String(seg.index+1).padStart(2,'0') + '.webm'
-      };
       const res = await fetch(backendUrl, {
         method: 'POST',
         headers: {'Content-Type': 'text/plain;charset=utf-8'},
-        body: JSON.stringify(payload)
+        body: JSON.stringify(payload),
+        signal: ctrl.signal
       });
       const data = await res.json();
       if(!data.ok) throw new Error(data.error || 'Backend trả về lỗi không rõ');
+      return data;
+    } finally {
+      clearTimeout(to);
+    }
+  }
+
+  async function saveSegmentToDatabase(seg){
+    if(!backendUrlInput.value.trim()){
+      seg.dbError = 'Chưa nhập địa chỉ Apps Script nên dữ liệu mới chỉ lưu tạm trong máy này.';
+      return;
+    }
+    const hasText = !!seg.text;
+    if(seg.dbId && seg.dbTextSaved === hasText){ seg.dbError = null; return; }
+    try{
+      if(seg.dbId){
+        // Bản trước đã lưu nhưng chưa có văn bản: xóa bản cũ rồi lưu lại bản đầy đủ
+        try{
+          await postBackend({action:'delete', id: seg.dbId});
+        }catch(e){
+          if(!/Khong tim thay/i.test((e && e.message) || '')) throw e;
+        }
+        seg.dbId = null;
+      }
+      const base64 = await blobToBase64(seg.blob);
+      const data = await postBackend({
+        action: 'addSegment',
+        session: seg.sessionName || '',
+        segmentIndex: seg.index,
+        startLabel: fmtElapsed(seg.startMs),
+        endLabel: fmtElapsed(seg.endMs),
+        timestamp: seg.startedAt,
+        text: seg.text || '[Chưa chuyển được văn bản' + (seg.error ? ': ' + seg.error : '') + ']',
+        audioBase64: base64,
+        mimeType: seg.mimeType || 'audio/webm',
+        filename: segFileName(seg)
+      });
       seg.dbId = data.id;
+      seg.dbTextSaved = hasText;
       seg.dbError = null;
     }catch(err){
-      console.error('Lưu CSDL thất bại cho đoạn '+(seg.index+1)+':', err);
+      console.error('Lưu CSDL thất bại cho '+segTitle(seg)+':', err);
       seg.dbError = (err && err.message) ? err.message : String(err);
     }
   }
 
-  // ---------- Hàng đợi xử lý: mỗi đoạn ghi xong -> Gemini -> lưu CSDL, chạy tuần tự nền ----------
-
+  // ---------- Hàng đợi xử lý: ghi xong -> Gemini -> lưu CSDL (chạy nền, tuần tự) ----------
   function enqueueSegmentProcessing(seg){
+    if(seg.queued || !seg.blob) return;
+    seg.queued = true;
     processingQueue.push(seg);
     runQueue();
   }
@@ -793,7 +1128,8 @@
     queueRunning = true;
     while(processingQueue.length>0){
       const seg = processingQueue.shift();
-      await processSegment(seg);
+      try{ await processSegment(seg); }catch(e){ console.error(e); }
+      seg.queued = false;
     }
     queueRunning = false;
   }
@@ -801,51 +1137,104 @@
   async function processSegment(seg){
     seg.status = 'processing';
     renderSegmentsList();
-    transcribeStatusEl.textContent = 'Đang xử lý đoạn ' + (seg.index+1) + '...';
+    idbPutSegment(seg);
+    transcribeStatusEl.textContent = 'Đang xử lý ' + segTitle(seg) + '...';
 
     const apiKey = apiKeyInput.value.trim();
-    if(apiKey){
-      try{
-        const mimeType = seg.blob.type || 'audio/webm';
-        const model = modelSelect.value;
-        const langLabel = langSelect.value === 'en' ? 'tiếng Anh' : 'tiếng Việt';
-        const fileInfo = await geminiUploadFile(seg.blob, apiKey, mimeType);
-        const activeInfo = fileInfo.state === 'ACTIVE' ? fileInfo : await geminiWaitActive(fileInfo.name, apiKey);
-        seg.text = await geminiTranscribe(activeInfo.uri, activeInfo.mimeType || mimeType, apiKey, model, langLabel);
+    if(!seg.text){
+      if(!apiKey){
+        seg.error = 'Chưa nhập Gemini API Key nên chỉ lưu được âm thanh, chưa có văn bản.';
+      } else {
         seg.error = null;
-      }catch(err){
-        console.error('Đoạn '+(seg.index+1)+' lỗi Gemini:', err);
-        seg.error = (err && err.message) ? err.message : String(err);
+        const model = modelSelect.value;
+        const langLabel = seg.lang === 'en' ? 'tiếng Anh' : 'tiếng Việt';
+        for(let attempt=0; attempt<3 && !seg.text; attempt++){
+          try{
+            const mimeType = seg.mimeType || 'audio/webm';
+            const fileInfo = await geminiUploadFile(seg.blob, apiKey, mimeType);
+            const activeInfo = fileInfo.state === 'ACTIVE' ? fileInfo : await geminiWaitActive(fileInfo.name, apiKey);
+            seg.text = await geminiTranscribe(activeInfo.uri, activeInfo.mimeType || mimeType, apiKey, model, langLabel);
+            seg.error = null;
+            await idbPutSegment(seg); // giữ lại văn bản, khỏi gọi lại Gemini nếu bước lưu CSDL lỗi
+          }catch(err){
+            console.error(segTitle(seg)+' lỗi Gemini (lần '+(attempt+1)+'):', err);
+            seg.error = (err && err.message) ? err.message : String(err);
+            if(attempt<2) await sleep(5000*(attempt+1));
+          }
+        }
       }
-    } else {
-      seg.error = 'Chưa nhập Gemini API Key nên chỉ lưu được âm thanh, chưa có văn bản.';
     }
     renderCombinedTranscript();
 
     await saveSegmentToDatabase(seg);
 
-    seg.status = seg.error ? 'error' : (seg.dbError ? 'error' : 'done');
-    renderSegmentsList();
-    downloadTextBtn.disabled = !segments.some(function(s){ return s.text; });
+    const savedOk = !!(seg.dbId && seg.dbTextSaved === !!seg.text);
+    if(!backendUrlInput.value.trim()){
+      seg.status = seg.text ? 'local' : 'error';
+    } else if(savedOk && seg.text){
+      seg.status = 'done';
+    } else {
+      seg.status = 'error';
+    }
 
-    const anyIssue = segments.some(function(s){ return s.error || s.dbError; });
+    if(seg.status==='done'){
+      await idbDeleteSegment(seg.key); // đã vào Google Sheet/Drive, xóa bản tạm trong máy
+    } else {
+      await idbPutSegment(seg);
+    }
+    renderCombinedTranscript();
+    renderSegmentsList();
+
+    const anyIssue = segments.some(function(s){ return s.status==='error' || s.status==='local'; });
     if(anyIssue){
-      showRuntimeError('<strong>Một hoặc nhiều đoạn gặp lỗi.</strong> Xem chi tiết bên dưới từng đoạn. Bấm "Xử lý / thử lại đoạn chưa xong" để thử lại - đoạn đã xong sẽ không chạy lại.');
+      showRuntimeError('<strong>Có đoạn chưa lưu xong.</strong> Bản âm thanh vẫn được giữ trong máy. Xem chi tiết dưới từng đoạn; app sẽ tự thử lại khi có mạng, hoặc bấm "Xử lý / thử lại đoạn chưa xong".');
     } else {
       clearRuntimeError();
     }
     const doneCount = segments.filter(function(s){ return s.status==='done'; }).length;
-    transcribeStatusEl.textContent = doneCount + '/' + segments.length + ' đoạn đã xử lý xong.';
+    transcribeStatusEl.textContent = doneCount + '/' + segments.length + ' đoạn đã lưu xong vào cơ sở dữ liệu.';
   }
 
   function retryUnfinishedSegments(){
-    const need = segments.filter(function(s){ return s.status !== 'done'; });
-    if(need.length===0){ alert('Tất cả các đoạn đã xử lý xong.'); return; }
+    const need = segments.filter(function(s){ return s.status!=='done' && s.status!=='recording' && s.blob; });
+    if(need.length===0){ return 0; }
     need.forEach(function(s){ enqueueSegmentProcessing(s); });
+    return need.length;
+  }
+
+  // ---------- Khôi phục sau sự cố (mở lại app, tải lại trang, trình duyệt bị tắt) ----------
+  async function recoverFromLocal(){
+    const recs = await idbGetAllSegments();
+    const now = Date.now();
+    let count = 0, skippedYoung = false;
+    for(const rec of recs){
+      if(segments.some(function(s){ return s.key===rec.key; })) continue;
+      if(rec.status==='recording' && (now - (rec.updatedAt||0)) < 20000){ skippedYoung = true; continue; }
+      const chunks = await idbGetChunks(rec.key);
+      if(chunks.length===0){ await idbDeleteSegment(rec.key); continue; }
+      const keepStatus = (rec.status==='error' || rec.status==='local');
+      const seg = Object.assign({}, rec, {
+        blob: new Blob(chunks.map(function(c){ return c.blob; }), {type: rec.mimeType || 'audio/webm'}),
+        chunks: [],
+        status: keepStatus ? rec.status : 'pending',
+        recovered: true,
+        queued: false
+      });
+      segments.push(seg);
+      count++;
+    }
+    if(skippedYoung){ setTimeout(recoverFromLocal, 25000); }
+    if(count>0){
+      renderCombinedTranscript();
+      renderSegmentsList();
+      const canAuto = apiKeyInput.value.trim() && backendUrlInput.value.trim();
+      showNotice('<strong>Đã khôi phục ' + count + ' đoạn ghi âm</strong> còn dang dở từ lần trước (có thể do cuộc gọi, mất điện hoặc đóng trang đột ngột). ' +
+        (canAuto ? 'App đang tự chuyển văn bản và lưu vào cơ sở dữ liệu.' : 'Hãy nhập Gemini API Key và địa chỉ Apps Script rồi bấm "Xử lý / thử lại đoạn chưa xong".'));
+      if(canAuto){ retryUnfinishedSegments(); }
+    }
   }
 
   // ---------- Bảng cơ sở dữ liệu (đọc từ Apps Script) ----------
-
   async function fetchDbList(){
     const backendUrl = backendUrlInput.value.trim();
     if(!backendUrl){ dbListEl.innerHTML = '<span class="placeholder-text">Nhập địa chỉ Apps Script Web App ở trên rồi bấm "Làm mới danh sách".</span>'; return; }
@@ -858,7 +1247,7 @@
       renderDbList(data.items || []);
     }catch(err){
       dbListEl.innerHTML = '<span class="placeholder-text">Không tải được danh sách.</span>';
-      showRuntimeError('<strong>Không tải được danh sách cơ sở dữ liệu.</strong> ' + ((err&&err.message)||String(err)));
+      showRuntimeError('<strong>Không tải được danh sách cơ sở dữ liệu.</strong> ' + escapeHtmlSimple((err&&err.message)||String(err)));
     }
   }
 
@@ -896,14 +1285,7 @@
     if(dbTextCache[id] !== undefined){ el.innerHTML = renderDbDetailHtml(id); bindDbDetailButtons(id); return; }
     el.innerHTML = '<span class="placeholder-text">Đang tải nội dung...</span>';
     try{
-      const backendUrl = backendUrlInput.value.trim();
-      const res = await fetch(backendUrl, {
-        method:'POST',
-        headers:{'Content-Type':'text/plain;charset=utf-8'},
-        body: JSON.stringify({action:'getText', id: id})
-      });
-      const data = await res.json();
-      if(!data.ok) throw new Error(data.error || 'Lỗi không xác định');
+      const data = await postBackend({action:'getText', id: id});
       dbTextCache[id] = data.text || '';
       el.innerHTML = renderDbDetailHtml(id);
       bindDbDetailButtons(id);
@@ -940,14 +1322,7 @@
   async function deleteDbRow(id){
     if(!confirm('Xóa vĩnh viễn đoạn này (cả văn bản trong Sheet và file âm thanh trên Drive)? Không thể hoàn tác.')) return;
     try{
-      const backendUrl = backendUrlInput.value.trim();
-      const res = await fetch(backendUrl, {
-        method:'POST',
-        headers:{'Content-Type':'text/plain;charset=utf-8'},
-        body: JSON.stringify({action:'delete', id: id})
-      });
-      const data = await res.json();
-      if(!data.ok) throw new Error(data.error || 'Lỗi không xác định');
+      await postBackend({action:'delete', id: id});
       delete dbTextCache[id];
       fetchDbList();
     }catch(err){
@@ -955,31 +1330,48 @@
     }
   }
 
+  // ---------- Gắn sự kiện ----------
   startBtn.addEventListener('click', startRecording);
   pauseBtn.addEventListener('click', pauseRecording);
-  resumeBtn.addEventListener('click', resumeRecording);
+  resumeBtn.addEventListener('click', function(){
+    if(state==='paused') resumeRecording();
+    else if(state==='interrupted') tryResumeAfterInterruption(true);
+  });
   stopBtn.addEventListener('click', stopRecording);
   recBtn.addEventListener('click', function(){
     if(state==='idle' || state==='stopped') startRecording();
     else if(state==='recording') pauseRecording();
     else if(state==='paused') resumeRecording();
+    else if(state==='interrupted') tryResumeAfterInterruption(true);
   });
   downloadAllAudioBtn.addEventListener('click', downloadAllSegments);
-  retryBtn.addEventListener('click', retryUnfinishedSegments);
+  retryBtn.addEventListener('click', function(){
+    if(retryUnfinishedSegments()===0) alert('Không còn đoạn nào cần xử lý.');
+  });
   downloadTextBtn.addEventListener('click', function(){
     const blob = new Blob([buildTranscriptText()], {type:'text/plain;charset=utf-8'});
-    downloadBlob(blob, safeFileBase()+'.txt');
+    downloadBlob(blob, slug(currentSessionName || 'VanBan') + '.txt');
   });
-  clearBtn.addEventListener('click', resetAll);
+  clearBtn.addEventListener('click', cleanList);
   refreshDbBtn.addEventListener('click', fetchDbList);
 
-  window.addEventListener('beforeunload', function(e){
-    if(state==='recording' || state==='paused'){
-      e.preventDefault(); e.returnValue='';
+  document.addEventListener('visibilitychange', function(){
+    if(document.visibilityState==='visible'){
+      if(state==='recording'){ tick(); acquireWakeLock(); }
+      else if(state==='interrupted'){ tryResumeAfterInterruption(false); }
     }
+  });
+  window.addEventListener('online', function(){
+    if(segments.some(function(s){ return s.status==='error' || s.status==='local'; })) retryUnfinishedSegments();
+  });
+  window.addEventListener('beforeunload', function(e){
+    const busy = (state==='recording' || state==='paused' || state==='interrupted' || queueRunning ||
+                  segments.some(function(s){ return s.status==='processing' || s.status==='pending'; }));
+    if(busy){ e.preventDefault(); e.returnValue=''; }
   });
 
   if(backendUrlInput.value.trim()) fetchDbList();
+  recoverFromLocal();
 })();
 </script>
 </body>
