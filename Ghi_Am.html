@@ -1,581 +1,1378 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Ghi Chú Bằng Giọng Nói</title>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Công cụ ghi âm và chuyển văn bản (Gemini AI)</title>
 <style>
   :root{
-    --bg:#F5F3EF;
-    --ink:#2B2A28;
-    --ink-soft:#6B665C;
-    --accent:#3E6B8A;
-    --accent-soft:#7FA4BC;
-    --panel:#FFFFFF;
-    --panel-border:#DFDACF;
-    --rec:#C0392B;
-    --good:#3E6B4F;
-    --accent-bg:#EAF1F5;
-    --font-body:"Inter","Segoe UI",sans-serif;
-    --font-mono:"IBM Plex Mono",monospace;
+    --bg: #eef1f4;
+    --panel: #ffffff;
+    --ink: #1b222a;
+    --muted: #66727e;
+    --line: #e1e6ea;
+    --accent: #036b76;
+    --accent-ink: #ffffff;
+    --rec: #c94a3f;
+    --rec-soft: #fbeceb;
+    --ok: #1f8a5f;
+    --warn-bg: #fff6e6;
+    --warn-ink: #7a5300;
+    --radius: 14px;
   }
   *{box-sizing:border-box;}
   html,body{margin:0;padding:0;}
   body{
-    font-family:var(--font-body); background:var(--bg); color:var(--ink);
-    min-height:100vh; padding-bottom:40px;
+    background:var(--bg);
+    color:var(--ink);
+    font-family: Inter, "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, sans-serif;
+    min-height:100vh;
+    padding:28px 16px 60px;
+  }
+  .wrap{max-width:960px;margin:0 auto;}
+  header{margin-bottom:20px;}
+  .eyebrow{
+    font-size:12px; letter-spacing:.14em; text-transform:uppercase;
+    color:var(--accent); font-weight:700; margin-bottom:6px;
+  }
+  h1{font-size:24px; margin:0 0 4px; font-weight:800; letter-spacing:-0.01em;}
+  .sub{color:var(--muted); font-size:14px; line-height:1.5; margin:0;}
+
+  .banner{
+    border-radius: var(--radius);
+    padding:14px 16px;
+    font-size:13px;
+    line-height:1.55;
+    margin:16px 0;
+    display:none;
+  }
+  .banner.show{display:block;}
+  .banner.warn{background:var(--warn-bg); color:var(--warn-ink); border:1px solid #f0d99a;}
+  .banner.err{background:var(--rec-soft); color:#7a2a22; border:1px solid #f0c3bd;}
+  .banner.info{background:#e7f3f4; color:#024e57; border:1px solid #b9dde0;}
+
+  .card{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius: var(--radius);
+    padding:24px;
+    margin-bottom:18px;
+    box-shadow: 0 1px 2px rgba(20,30,40,.04);
   }
 
-  header{
-    padding:16px 20px; background:var(--panel); border-bottom:2px solid var(--accent);
-    display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;
+  .control-row{
+    display:flex; align-items:center; gap:22px; flex-wrap:wrap;
   }
-  header h1{font-size:17px; margin:0; font-weight:700;}
-  header .status{font-size:11.5px; color:var(--ink-soft);}
 
-  .container{max-width:640px; margin:0 auto; padding:20px 16px;}
-
-  /* ---------- Record area ---------- */
-  .record-panel{
-    background:var(--panel); border:1px solid var(--panel-border); border-radius:14px;
-    padding:26px 20px; text-align:center; margin-bottom:22px;
+  .rec-button{
+    position:relative;
+    width:86px; height:86px;
+    border-radius:50%;
+    border:none;
+    background: var(--rec);
+    cursor:pointer;
+    display:flex; align-items:center; justify-content:center;
+    transition: transform .15s ease, box-shadow .2s ease;
+    box-shadow: 0 0 0 0 rgba(201,74,63,.4);
+    flex:none;
   }
-  .rec-btn{
-    width:84px; height:84px; border-radius:50%; border:none; cursor:pointer;
-    background:var(--rec); color:#fff; font-size:28px;
-    display:flex; align-items:center; justify-content:center; margin:0 auto 14px;
-    box-shadow:0 4px 14px rgba(192,57,43,.35);
-    transition:transform .15s;
+  .rec-button:hover{transform:scale(1.03);}
+  .rec-button:active{transform:scale(.97);}
+  .rec-button .icon{width:26px;height:26px;background:#fff;border-radius:6px;}
+  .rec-button.idle .icon{border-radius:50%;}
+  .rec-button.recording{
+    animation: pulse 1.6s infinite;
   }
-  .rec-btn:active{transform:scale(0.94);}
-  .rec-btn.recording{
-    animation:pulse 1.4s infinite;
-  }
+  .rec-button.paused{background:var(--muted);}
+  .rec-button.interrupted{background:#d98a00;}
   @keyframes pulse{
-    0%{box-shadow:0 0 0 0 rgba(192,57,43,.45);}
-    70%{box-shadow:0 0 0 18px rgba(192,57,43,0);}
-    100%{box-shadow:0 0 0 0 rgba(192,57,43,0);}
+    0%{box-shadow:0 0 0 0 rgba(201,74,63,.45);}
+    70%{box-shadow:0 0 0 16px rgba(201,74,63,0);}
+    100%{box-shadow:0 0 0 0 rgba(201,74,63,0);}
   }
-  .rec-timer{font-family:var(--font-mono); font-size:22px; font-weight:600; margin-bottom:4px;}
-  .rec-hint{font-size:12.5px; color:var(--ink-soft);}
-  .rec-error{
-    margin-top:12px; font-size:12.5px; color:var(--rec); background:#FDEDEB;
-    border:1px solid #F3C9C3; border-radius:8px; padding:8px 10px; text-align:left;
-  }
-  .rec-processing{
-    margin-top:12px; font-size:12.5px; color:var(--accent); display:none; align-items:center;
-    justify-content:center; gap:8px;
-  }
-  .spinner{
-    width:14px; height:14px; border:2px solid var(--accent-soft); border-top-color:var(--accent);
-    border-radius:50%; animation:spin .8s linear infinite;
-  }
-  @keyframes spin{ to{ transform:rotate(360deg); } }
 
-  /* ---------- Notes list ---------- */
-  .notes-empty{
-    text-align:center; color:var(--ink-soft); font-size:13px; padding:30px 10px; line-height:1.6;
+  .meta{flex:1; min-width:200px;}
+  .status{
+    font-weight:700; font-size:15px; margin-bottom:4px;
+    display:flex; align-items:center; gap:8px;
   }
-  .note-card{
-    background:var(--panel); border:1px solid var(--panel-border); border-radius:12px;
-    padding:16px; margin-bottom:14px;
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--muted);}
+  .dot.on{background:var(--rec);}
+  .dot.ok{background:var(--ok);}
+  .dot.busy{background:var(--accent);}
+  .dot.warn{background:#d98a00;}
+  .timer{
+    font-variant-numeric: tabular-nums;
+    font-size:28px; font-weight:800; letter-spacing:.02em;
+    color:var(--ink);
   }
-  .note-head{display:flex; align-items:center; gap:8px; margin-bottom:4px;}
-  .note-title{
-    flex:1; border:none; background:transparent; font-size:14.5px; font-weight:700;
-    padding:3px 0; border-bottom:1px solid transparent;
+
+  .btn-row{display:flex; gap:10px; flex-wrap:wrap;}
+  .btn{
+    border:1px solid var(--line);
+    background:#fff;
+    color:var(--ink);
+    padding:10px 16px;
+    border-radius:10px;
+    font-size:13.5px;
+    font-weight:600;
+    cursor:pointer;
+    transition: background .15s ease, border-color .15s ease;
+    text-decoration:none;
+    display:inline-block;
   }
-  .note-title:focus{outline:none; border-bottom-color:var(--accent);}
-  .note-time{font-size:10.5px; color:var(--ink-soft); white-space:nowrap;}
-  .note-body{margin-top:8px;}
-  .note-label{font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:.3px; color:var(--ink-soft); margin-bottom:5px;}
-  .note-points{
-    width:100%; border:1px solid var(--panel-border); border-radius:7px; padding:9px 10px;
-    font-size:13px; line-height:1.6; min-height:70px; resize:vertical; font-family:var(--font-body);
-    background:#FDFCFA;
+  .btn:hover{background:#f5f7f9;}
+  .btn:disabled{opacity:.4; cursor:not-allowed;}
+  .btn.primary{background:var(--accent); color:var(--accent-ink); border-color:var(--accent);}
+  .btn.primary:hover{background:#025560;}
+  .btn.stop{background:var(--ink); color:#fff; border-color:var(--ink);}
+  .btn.danger{color:#7a2a22; border-color:#f0c3bd;}
+  .btn.danger:hover{background:var(--rec-soft);}
+  .btn.small{padding:5px 10px; font-size:12px; border-radius:7px;}
+
+  .waveform{
+    display:flex; align-items:flex-end; gap:3px; height:34px; margin-left:auto;
   }
-  .note-transcript-toggle{
-    font-size:11.5px; color:var(--accent); background:none; border:none; cursor:pointer;
-    padding:6px 0; font-weight:600;
+  .waveform span{
+    width:4px; background:var(--accent); border-radius:2px; height:6px;
+    animation: bar 1.1s ease-in-out infinite;
+    opacity:.35;
   }
-  .note-transcript{
-    display:none; font-size:12px; color:var(--ink-soft); line-height:1.6; background:#FAF9F6;
-    border:1px solid var(--panel-border); border-radius:7px; padding:9px 10px; margin-top:6px;
+  .waveform.active span{opacity:1;}
+  .waveform span:nth-child(1){animation-delay:0s;}
+  .waveform span:nth-child(2){animation-delay:.12s;}
+  .waveform span:nth-child(3){animation-delay:.24s;}
+  .waveform span:nth-child(4){animation-delay:.36s;}
+  .waveform span:nth-child(5){animation-delay:.48s;}
+  .waveform span:nth-child(6){animation-delay:.6s;}
+  @keyframes bar{
+    0%,100%{height:6px;}
+    50%{height:28px;}
+  }
+  .waveform:not(.active) span{animation-play-state:paused;}
+
+  .row2{display:flex; gap:22px; margin-top:20px; flex-wrap:wrap; align-items:flex-end;}
+  .field{display:flex; flex-direction:column; gap:5px;}
+  .field label{font-size:12px; color:var(--muted); font-weight:600;}
+  .field .hint{font-size:11px; color:var(--muted); font-weight:400;}
+  select, input[type=text], input[type=password]{
+    border:1px solid var(--line); border-radius:8px; padding:7px 10px; font-size:13.5px;
+    font-family:inherit; background:#fff; color:var(--ink);
+  }
+  .toggle{display:flex; align-items:center; gap:8px; font-size:13px; color:var(--muted);}
+
+  .panel-title{
+    display:flex; align-items:center; justify-content:space-between;
+    margin-bottom:10px; flex-wrap:wrap; gap:8px;
+  }
+  .panel-title h2{font-size:15px; margin:0; font-weight:800;}
+  .wordcount{font-size:12px; color:var(--muted);}
+
+  .transcript{
+    border:1px solid var(--line);
+    border-radius:10px;
+    background:#fbfcfd;
+    padding:16px;
+    height:340px;
+    overflow-y:auto;
+    font-size:14.5px;
+    line-height:1.7;
     white-space:pre-wrap;
   }
-  .note-actions{display:flex; gap:6px; flex-wrap:wrap; margin-top:10px;}
-  .note-actions button{
-    font-size:11.5px; padding:6px 10px; border-radius:6px; border:1px solid var(--panel-border);
-    background:#fff; cursor:pointer;
-  }
-  .note-actions button.danger{color:var(--rec); border-color:#EBBBB4;}
-  .note-status{font-size:11.5px; color:var(--ink-soft); font-style:italic;}
+  .transcript .placeholder{color:var(--muted); font-style:italic;}
 
-  footer{max-width:640px; margin:0 auto; padding:0 16px; font-size:11px; color:var(--ink-soft); text-align:center;}
+  .transcribe-status{font-size:12.5px; color:var(--accent); font-weight:600; min-height:18px; margin:6px 0 0;}
+
+  .foot-actions{display:flex; gap:10px; margin-top:14px; flex-wrap:wrap;}
+
+  .segments-list{margin-top:14px; display:flex; flex-direction:column; gap:6px;}
+  .seg-row{
+    border:1px solid var(--line); border-radius:8px; padding:8px 10px;
+    font-size:12.5px; background:#fbfcfd;
+  }
+  .seg-row .seg-row-top{display:flex; align-items:center; gap:10px; flex-wrap:wrap;}
+  .seg-label{flex:1; color:var(--ink); font-weight:600; min-width:140px;}
+  .seg-time{color:var(--muted); font-weight:400;}
+  .seg-status{font-size:11.5px; font-weight:700; padding:2px 8px; border-radius:999px;}
+  .seg-status.pending{background:#eef1f4; color:var(--muted);}
+  .seg-status.recording{background:var(--rec-soft); color:var(--rec);}
+  .seg-status.processing{background:#e7f3f4; color:var(--accent);}
+  .seg-status.done{background:#e7f5ee; color:var(--ok);}
+  .seg-status.local{background:var(--warn-bg); color:var(--warn-ink);}
+  .seg-status.error{background:var(--rec-soft); color:#7a2a22;}
+  .placeholder-text{font-style:italic;color:var(--muted); font-size:13px;}
+
+  footer{color:var(--muted); font-size:12px; text-align:center; margin-top:26px; line-height:1.6;}
 </style>
 </head>
 <body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Công cụ nội bộ · Ban KSNB</div>
+    <h1>Công cụ ghi âm và chuyển văn bản (Gemini AI)</h1>
+    <p class="sub">Ghi âm buổi làm việc, tự động chia đoạn nhỏ, mỗi đoạn tự động chuyển sang văn bản và lưu vào cơ sở dữ liệu (Google Sheet + Drive). Âm thanh được lưu tạm liên tục trong máy nên không mất khi có cuộc gọi đến hoặc khi trang bị đóng đột ngột.</p>
+  </header>
 
-<header>
-  <h1>🎙️ Ghi Chú Bằng Giọng Nói</h1>
-  <div class="status">Bản dựng thử — chưa cấu hình Web App sẽ dùng dữ liệu mẫu để test</div>
-</header>
-
-<div class="container">
-  <div class="record-panel">
-    <button class="rec-btn" id="rec-btn">●</button>
-    <div class="rec-timer" id="rec-timer">00:00</div>
-    <div class="rec-hint" id="rec-hint">Bấm để bắt đầu ghi âm</div>
-    <div class="rec-processing" id="rec-processing"><div class="spinner"></div> Đang xử lý ghi âm...</div>
-    <div class="rec-error" id="rec-error" style="display:none;"></div>
+  <div id="bannerInfo" class="banner warn show">
+    Âm thanh được ghi ngay trên trình duyệt và <strong>lưu tạm trong máy từng giây</strong>. Mỗi đoạn ghi xong sẽ tự gửi tới Gemini để chuyển thành văn bản rồi lưu vào Google Sheet/Drive qua Apps Script (cần nhập Gemini API Key và địa chỉ Apps Script bên dưới). Nếu bị gián đoạn (cuộc gọi, mất mạng, tắt trang), lần mở lại app sẽ tự khôi phục và xử lý tiếp. Nên thông báo rõ với người tham gia rằng âm thanh buổi làm việc sẽ được lưu lại, trước khi bắt đầu.
   </div>
+  <div id="bannerInterrupt" class="banner err"></div>
+  <div id="bannerNotice" class="banner info"></div>
+  <div id="bannerRuntimeError" class="banner err"></div>
 
-  <div id="notes-list"></div>
-  <div class="notes-empty" id="notes-empty">Chưa có ghi chú nào. Bấm nút đỏ ở trên để bắt đầu ghi âm — AI sẽ tự tách ra ý chính cho bạn.</div>
-</div>
-
-<footer>
-  Ghi chú được lưu trên trình duyệt này. File âm thanh không tự động lưu lại — tải về ngay sau khi ghi nếu cần giữ bản gốc.
-</footer>
-
-<script>
-window.addEventListener('error', function(e){
-  var box = document.createElement('div');
-  box.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:9999;background:#C0392B;color:#fff;padding:10px 14px;font-family:sans-serif;font-size:13px;';
-  box.textContent = '⚠ Có lỗi JavaScript khiến trang không hoạt động đúng: ' + e.message + ' (dòng ' + e.lineno + '). Trình duyệt bạn dùng có thể không hỗ trợ 1 tính năng JS trong file — thử mở bằng Chrome/Safari bản mới, hoặc chụp màn hình lỗi này gửi lại để được sửa.';
-  document.body.prepend(box);
-});
-</script>
-<script>
-/* ======================================================================
-   CONFIG — dùng chung Web App với app Soạn Thảo Văn Bản (cùng 1 Code.gs
-   đã được bổ sung action "transcribe"). Copy đúng URL + mã khoá đã dùng
-   ở app kia dán vào đây.
-====================================================================== */
-const CONFIG = {
-  WEB_APP_URL: "https://script.google.com/macros/s/AKfycbxzbDnj34-CmbAay_RMxV__KiVq7SCuUVBcEorBbvGrJjnRQ3qwXG4HVqv3SKpg8Occ2w/exec",
-  ACCESS_TOKEN: "123"
-};
-
-const STORAGE_KEY = 'ghichu_giongnoi_v1';
-
-/* ======================================================================
-   LƯU / NẠP GHI CHÚ (chỉ lưu chữ, không lưu file âm thanh)
-====================================================================== */
-let notes = [];
-
-function loadNotes(){
-  try{
-    const raw = localStorage.getItem(STORAGE_KEY);
-    notes = raw ? JSON.parse(raw) : [];
-  }catch(err){
-    console.warn('Không đọc được ghi chú đã lưu:', err);
-    notes = [];
-  }
-}
-/* Lưu ý: audioBlob/audioUrl không thể serialize vào localStorage nên bị loại ra khi lưu —
-   chỉ phần chữ (tiêu đề, ý chính, transcript) được giữ lại giữa các lần mở trang. */
-function saveNotes(){
-  try{
-    const serializable = notes.map(function(n){
-      var copy = {};
-      for(var key in n){
-        if(key !== 'audioBlob' && key !== 'audioUrl' && key !== 'hasAudioThisSession'){
-          copy[key] = n[key];
-        }
-      }
-      return copy;
-    });
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(serializable));
-  }catch(err){
-    console.warn('Lưu ghi chú thất bại:', err);
-  }
-}
-
-function escapeHtml(s){
-  return (s||'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-}
-
-function renderNotes(){
-  const list = document.getElementById('notes-list');
-  const empty = document.getElementById('notes-empty');
-  if(notes.length === 0){
-    list.innerHTML = '';
-    empty.style.display = 'block';
-    return;
-  }
-  empty.style.display = 'none';
-  list.innerHTML = notes.map(n => `
-    <div class="note-card" data-id="${n.id}">
-      <div class="note-head">
-        <input class="note-title" value="${escapeHtml(n.title)}" data-id="${n.id}">
-        <span class="note-time">${escapeHtml(n.timeLabel)}</span>
+  <div class="card">
+    <div class="control-row">
+      <button id="recBtn" class="rec-button idle" title="Bắt đầu">
+        <div class="icon"></div>
+      </button>
+      <div class="meta">
+        <div class="status"><span id="statusDot" class="dot"></span><span id="statusText">Sẵn sàng</span></div>
+        <div id="timer" class="timer">00:00:00</div>
       </div>
-      ${n.status === 'processing' ? `<div class="note-status">Đang xử lý...</div>` : ''}
-      ${n.status === 'error' ? `<div class="note-status" style="color:var(--rec);">⚠ ${escapeHtml(n.error||'Có lỗi khi xử lý')}</div>` : ''}
-      ${n.status === 'done' ? `
-        <div class="note-body">
-          <div class="note-label">Ý chính</div>
-          <textarea class="note-points" data-id="${n.id}">${escapeHtml(n.keyPoints)}</textarea>
-          ${n.transcript ? `
-            <button class="note-transcript-toggle" data-id="${n.id}">▸ Xem transcript đầy đủ</button>
-            <div class="note-transcript" id="transcript-${n.id}">${escapeHtml(n.transcript)}</div>
-          ` : ''}
-        </div>
-      ` : ''}
-      <div class="note-actions">
-        ${n.hasAudioThisSession ? `<button class="btn-play" data-id="${n.id}">🔊 Nghe lại</button><button class="btn-download-audio" data-id="${n.id}">⬇ Tải audio</button>` : ''}
-        ${n.status === 'done' ? `<button class="btn-download-note" data-id="${n.id}">⬇ Tải ghi chú (.txt)</button>` : ''}
-        ${n.status === 'error' ? `<button class="btn-retry" data-id="${n.id}">↻ Thử lại</button>` : ''}
-        <button class="danger btn-delete" data-id="${n.id}">🗑 Xoá</button>
+      <div id="waveform" class="waveform">
+        <span></span><span></span><span></span><span></span><span></span><span></span>
       </div>
     </div>
-  `).join('');
 
-  list.querySelectorAll('.note-title').forEach(el=>{
-    el.oninput = (e)=>{
-      const note = notes.find(n=>n.id===e.target.dataset.id);
-      if(note){ note.title = e.target.value; saveNotes(); }
-    };
-  });
-  list.querySelectorAll('.note-points').forEach(el=>{
-    el.oninput = (e)=>{
-      const note = notes.find(n=>n.id===e.target.dataset.id);
-      if(note){ note.keyPoints = e.target.value; saveNotes(); }
-    };
-  });
-  list.querySelectorAll('.note-transcript-toggle').forEach(btn=>{
-    btn.onclick = (e)=>{
-      const id = e.target.dataset.id;
-      const el = document.getElementById('transcript-'+id);
-      const showing = el.style.display === 'block';
-      el.style.display = showing ? 'none' : 'block';
-      e.target.textContent = (showing ? '▸' : '▾') + ' Xem transcript đầy đủ';
-    };
-  });
-  list.querySelectorAll('.btn-delete').forEach(btn=>{
-    btn.onclick = (e)=>{
-      const id = e.target.dataset.id;
-      if(!confirm('Xoá ghi chú này?')) return;
-      notes = notes.filter(n=>n.id!==id);
-      saveNotes();
-      renderNotes();
-    };
-  });
-  list.querySelectorAll('.btn-retry').forEach(btn=>{
-    btn.onclick = (e)=>{
-      const note = notes.find(n=>n.id===e.target.dataset.id);
-      if(note && note.audioBlob) processRecording(note);
-    };
-  });
-  list.querySelectorAll('.btn-play').forEach(btn=>{
-    btn.onclick = (e)=>{
-      const note = notes.find(n=>n.id===e.target.dataset.id);
-      if(note && note.audioUrl){
-        const audio = new Audio(note.audioUrl);
-        audio.play();
-      }
-    };
-  });
-  list.querySelectorAll('.btn-download-audio').forEach(btn=>{
-    btn.onclick = (e)=>{
-      const note = notes.find(n=>n.id===e.target.dataset.id);
-      if(!note || !note.audioUrl) return;
-      const a = document.createElement('a');
-      a.href = note.audioUrl;
-      a.download = (note.title || 'ghi-am') + '.' + (note.audioExt || 'webm');
-      a.click();
-    };
-  });
-  list.querySelectorAll('.btn-download-note').forEach(btn=>{
-    btn.onclick = (e)=>{
-      const note = notes.find(n=>n.id===e.target.dataset.id);
-      if(!note) return;
-      const text = `${note.title}\n${note.timeLabel}\n\nÝ CHÍNH:\n${note.keyPoints}\n\n${note.transcript ? 'TRANSCRIPT ĐẦY ĐỦ:\n'+note.transcript : ''}`;
-      const blob = new Blob([text], {type:'text/plain;charset=utf-8'});
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = (note.title || 'ghi-chu').replace(/[\\/:*?"<>|]/g,'') + '.txt';
-      a.click();
-      URL.revokeObjectURL(url);
-    };
-  });
-}
+    <div class="row2">
+      <div class="field">
+        <label>Ngôn ngữ nói trong buổi</label>
+        <select id="langSelect">
+          <option value="vi" selected>Tiếng Việt</option>
+          <option value="en">English</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Độ dài mỗi đoạn ghi âm</label>
+        <select id="segmentMinutesSelect">
+          <option value="5">5 phút</option>
+          <option value="10">10 phút</option>
+          <option value="15">15 phút</option>
+          <option value="20" selected>20 phút (khuyến nghị)</option>
+          <option value="30">30 phút</option>
+        </select>
+        <span class="hint">Đoạn càng ngắn thì càng ít bị ảnh hưởng khi có sự cố.</span>
+      </div>
+      <div class="field">
+        <label>Tên buổi làm việc (đặt tên file)</label>
+        <input type="text" id="sessionName" placeholder="VD: BienBan_PGD_08-08-2026" />
+      </div>
+      <div class="field" style="min-width:240px;">
+        <label>Gemini API Key</label>
+        <input type="password" id="apiKey" placeholder="Dán API key của bạn vào đây" autocomplete="off" />
+      </div>
+      <div class="field">
+        <label>Model Gemini</label>
+        <select id="modelSelect">
+          <option value="gemini-3.5-flash" selected>gemini-3.5-flash (khuyến nghị)</option>
+          <option value="gemini-3.5-pro">gemini-3.5-pro (chính xác hơn)</option>
+          <option value="gemini-2.5-flash">gemini-2.5-flash (bản cũ, dự phòng)</option>
+        </select>
+      </div>
+      <div class="field" style="min-width:320px;">
+        <label>Địa chỉ Google Apps Script Web App (backend lưu dữ liệu)</label>
+        <input type="text" id="backendUrl" placeholder="https://script.google.com/macros/s/XXXXX/exec" />
+        <span class="hint">Nếu bỏ trống, dữ liệu chỉ nằm tạm trong máy này, chưa vào Google Sheet/Drive.</span>
+      </div>
+      <div class="toggle">
+        <input type="checkbox" id="autoBackup" />
+        <label for="autoBackup">Ngoài ra, tự tải từng đoạn âm thanh về máy (không bắt buộc, vì app đã tự lưu)</label>
+      </div>
+      <div class="toggle">
+        <input type="checkbox" id="wakeLockChk" />
+        <label for="wakeLockChk">Giữ màn hình luôn sáng khi đang ghi (tốn pin hơn, nhưng ít bị gián đoạn hơn)</label>
+      </div>
+    </div>
 
-/* ======================================================================
-   GHI ÂM (MediaRecorder)
-====================================================================== */
-let mediaRecorder = null;
-let audioChunks = [];
-let recordStartTime = null;
-let timerInterval = null;
-let currentStream = null;
+    <div class="btn-row" style="margin-top:18px;">
+      <button id="startBtn" class="btn primary">Bắt đầu ghi âm</button>
+      <button id="pauseBtn" class="btn" disabled>Tạm dừng</button>
+      <button id="resumeBtn" class="btn" disabled style="display:none;">Tiếp tục</button>
+      <button id="stopBtn" class="btn stop" disabled>Kết thúc</button>
+    </div>
 
-function pickMimeType(){
-  const candidates = ['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg;codecs=opus'];
-  for(const type of candidates){
-    if(window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(type)) return type;
-  }
-  return '';
-}
+    <div id="segmentsList" class="segments-list"></div>
+  </div>
 
-function formatTime(sec){
-  const m = Math.floor(sec/60).toString().padStart(2,'0');
-  const s = Math.floor(sec%60).toString().padStart(2,'0');
-  return `${m}:${s}`;
-}
+  <div class="card">
+    <div class="panel-title">
+      <h2>Văn bản của các đoạn trong phiên này</h2>
+      <span class="wordcount" id="wordCount">0 từ</span>
+    </div>
+    <div id="transcript" class="transcript"><span class="placeholder">Văn bản từng đoạn sẽ tự hiện ra ở đây khi xử lý xong...</span></div>
+    <div class="transcribe-status" id="transcribeStatus"></div>
+    <div class="foot-actions">
+      <button id="downloadAllAudioBtn" class="btn" disabled>Tải tất cả các đoạn âm thanh (máy này)</button>
+      <button id="retryBtn" class="btn primary" disabled>Xử lý / thử lại đoạn chưa xong</button>
+      <button id="downloadTextBtn" class="btn" disabled>Tải file văn bản (.txt)</button>
+      <button id="clearBtn" class="btn" disabled>Dọn danh sách</button>
+    </div>
+  </div>
 
-function showRecError(msg){
-  const el = document.getElementById('rec-error');
-  el.textContent = msg;
-  el.style.display = 'block';
-}
-function hideRecError(){
-  document.getElementById('rec-error').style.display = 'none';
-}
+  <div class="card">
+    <div class="panel-title">
+      <h2>Cơ sở dữ liệu (Google Sheet + Drive)</h2>
+      <button id="refreshDbBtn" class="btn small">Làm mới danh sách</button>
+    </div>
+    <div id="dbList" class="segments-list"><span class="placeholder-text">Nhập địa chỉ Apps Script Web App ở trên rồi bấm "Làm mới danh sách".</span></div>
+  </div>
 
-async function startRecording(){
-  hideRecError();
-  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
-    showRecError('Trình duyệt này không hỗ trợ ghi âm. Thử mở bằng Chrome hoặc Safari bản mới.');
-    return;
-  }
+  <footer>
+    Mỗi giây ghi âm đều được lưu tạm trong bộ nhớ của trình duyệt. Đoạn nào đã lưu xong vào Google Sheet/Drive thì bản tạm trong máy tự xóa; đoạn nào chưa xong thì được giữ lại cho tới khi xử lý xong.<br />
+    Nếu xóa dữ liệu duyệt web, dùng chế độ ẩn danh, hoặc điện thoại hết dung lượng, bản lưu tạm có thể không giữ được.<br />
+    Luôn đọc lại và đối chiếu văn bản do AI tạo ra với ghi chép tay trước khi đưa vào biên bản chính thức.
+  </footer>
+</div>
+
+<script>
+(function(){
+  const recBtn = document.getElementById('recBtn');
+  const startBtn = document.getElementById('startBtn');
+  const pauseBtn = document.getElementById('pauseBtn');
+  const resumeBtn = document.getElementById('resumeBtn');
+  const stopBtn = document.getElementById('stopBtn');
+  const statusDot = document.getElementById('statusDot');
+  const statusText = document.getElementById('statusText');
+  const timerEl = document.getElementById('timer');
+  const waveform = document.getElementById('waveform');
+  const transcriptEl = document.getElementById('transcript');
+  const wordCountEl = document.getElementById('wordCount');
+  const downloadAllAudioBtn = document.getElementById('downloadAllAudioBtn');
+  const retryBtn = document.getElementById('retryBtn');
+  const downloadTextBtn = document.getElementById('downloadTextBtn');
+  const clearBtn = document.getElementById('clearBtn');
+  const langSelect = document.getElementById('langSelect');
+  const segmentMinutesSelect = document.getElementById('segmentMinutesSelect');
+  const modelSelect = document.getElementById('modelSelect');
+  const sessionNameInput = document.getElementById('sessionName');
+  const apiKeyInput = document.getElementById('apiKey');
+  const backendUrlInput = document.getElementById('backendUrl');
+  const autoBackupChk = document.getElementById('autoBackup');
+  const wakeLockChk = document.getElementById('wakeLockChk');
+  const bannerRuntimeError = document.getElementById('bannerRuntimeError');
+  const bannerInterrupt = document.getElementById('bannerInterrupt');
+  const bannerNotice = document.getElementById('bannerNotice');
+  const transcribeStatusEl = document.getElementById('transcribeStatus');
+  const segmentsListEl = document.getElementById('segmentsList');
+  const refreshDbBtn = document.getElementById('refreshDbBtn');
+  const dbListEl = document.getElementById('dbList');
+
+  const originalTitle = document.title;
+
+  let mediaRecorder = null;
+  let stream = null;
+  let currentSeg = null;
+  let segments = []; // mỗi phần tử: một đoạn ghi âm (xem hàm startNewSegmentRecorder)
+  let segmentIndex = 0;
+  let segmentMinutes = 20;
+  let sessionId = '';
+  let currentSessionName = '';
+  let currentLang = 'vi';
+  let state = 'idle'; // idle | recording | paused | interrupted | stopped
+  let startTime = null;
+  let elapsedBeforePause = 0;
+  let timerInterval = null;
+  let interruptRetryTimer = null;
+  let resumingNow = false;
+  let wakeLock = null;
+  let processingQueue = [];
+  let queueRunning = false;
+  let dbTextCache = {};
+
+  // ---------- Khôi phục cấu hình đã lưu trước đó trên trình duyệt này ----------
   try{
-    currentStream = await navigator.mediaDevices.getUserMedia({ audio:true });
-  }catch(err){
-    showRecError('Không truy cập được micro — kiểm tra bạn đã cho phép quyền micro cho trang này chưa. Chi tiết: ' + err.message);
-    return;
-  }
-
-  const mimeType = pickMimeType();
-  try{
-    mediaRecorder = mimeType ? new MediaRecorder(currentStream, { mimeType }) : new MediaRecorder(currentStream);
-  }catch(err){
-    showRecError('Không khởi tạo được bộ ghi âm: ' + err.message);
-    return;
-  }
-
-  audioChunks = [];
-  mediaRecorder.ondataavailable = (e)=>{ if(e.data && e.data.size > 0) audioChunks.push(e.data); };
-  mediaRecorder.onstop = onRecordingStop;
-  mediaRecorder.start();
-
-  recordStartTime = Date.now();
-  timerInterval = setInterval(()=>{
-    document.getElementById('rec-timer').textContent = formatTime((Date.now()-recordStartTime)/1000);
-  }, 250);
-
-  const btn = document.getElementById('rec-btn');
-  btn.classList.add('recording');
-  btn.textContent = '■';
-  document.getElementById('rec-hint').textContent = 'Đang ghi âm — bấm lại để dừng';
-}
-
-function stopRecording(){
-  if(mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
-  if(currentStream) currentStream.getTracks().forEach(t=>t.stop());
-  clearInterval(timerInterval);
-  const btn = document.getElementById('rec-btn');
-  btn.classList.remove('recording');
-  btn.textContent = '●';
-  document.getElementById('rec-hint').textContent = 'Bấm để bắt đầu ghi âm';
-  document.getElementById('rec-timer').textContent = '00:00';
-}
-
-function onRecordingStop(){
-  const mimeType = mediaRecorder.mimeType || 'audio/webm';
-  const blob = new Blob(audioChunks, { type: mimeType });
-  if(blob.size === 0){
-    showRecError('Không ghi được âm thanh nào — thử lại nhé.');
-    return;
-  }
-  const ext = mimeType.includes('mp4') ? 'm4a' : (mimeType.includes('ogg') ? 'ogg' : 'webm');
-  const now = new Date();
-  const note = {
-    id: 'note_'+Math.random().toString(36).slice(2,9),
-    title: `Ghi chú ${now.toLocaleString('vi-VN')}`,
-    timeLabel: now.toLocaleString('vi-VN'),
-    status: 'processing',
-    keyPoints: '',
-    transcript: '',
-    error: '',
-    audioBlob: blob,
-    audioUrl: URL.createObjectURL(blob),
-    audioExt: ext,
-    audioMime: mimeType,
-    hasAudioThisSession: true
-  };
-  notes.unshift(note);
-  renderNotes();
-  processRecording(note);
-}
-
-document.getElementById('rec-btn').onclick = ()=>{
-  if(mediaRecorder && mediaRecorder.state === 'recording'){
-    stopRecording();
-  }else{
-    startRecording();
-  }
-};
-
-/* ======================================================================
-   GỌI AI XỬ LÝ GHI ÂM
-====================================================================== */
-function blobToBase64(blob){
-  return new Promise((resolve, reject)=>{
-    const reader = new FileReader();
-    reader.onloadend = ()=> resolve(reader.result.split(',')[1]);
-    reader.onerror = reject;
-    reader.readAsDataURL(blob);
+    const savedKey = localStorage.getItem('ksnb_gemini_api_key');
+    if(savedKey) apiKeyInput.value = savedKey;
+    const savedModel = localStorage.getItem('ksnb_gemini_model');
+    if(savedModel) modelSelect.value = savedModel;
+    const savedBackend = localStorage.getItem('ksnb_backend_url');
+    if(savedBackend) backendUrlInput.value = savedBackend;
+  }catch(e){}
+  apiKeyInput.addEventListener('change', function(){
+    try{ localStorage.setItem('ksnb_gemini_api_key', apiKeyInput.value.trim()); }catch(e){}
   });
-}
+  modelSelect.addEventListener('change', function(){
+    try{ localStorage.setItem('ksnb_gemini_model', modelSelect.value); }catch(e){}
+  });
+  backendUrlInput.addEventListener('change', function(){
+    try{ localStorage.setItem('ksnb_backend_url', backendUrlInput.value.trim()); }catch(e){}
+  });
 
-/* ------------------------------------------------------------------
-   Chuyển audio ghi được (thường là webm/opus hoặc mp4, tuỳ trình duyệt)
-   sang WAV — định dạng Gemini hỗ trợ chính thức. Trình duyệt ghi âm ra
-   nhiều định dạng/codec khác nhau và Gemini không nhận đúng các chuỗi
-   mime type kèm tham số codec (vd "audio/webm;codecs=opus"), nên quy
-   về WAV cho chắc chắn, tránh Gemini "bỏ qua" audio và tự bịa nội dung.
------------------------------------------------------------------- */
-function writeWavString(view, offset, str){
-  for(let i=0; i<str.length; i++) view.setUint8(offset+i, str.charCodeAt(i));
-}
-function interleaveChannels(left, right){
-  const length = left.length + right.length;
-  const result = new Float32Array(length);
-  let index = 0, inputIndex = 0;
-  while(index < length){
-    result[index++] = left[inputIndex];
-    result[index++] = right[inputIndex];
-    inputIndex++;
+  // ---------- Tiện ích chung ----------
+  function pad(n){return n.toString().padStart(2,'0');}
+  function fmtElapsed(ms){
+    const totalSec = Math.floor(ms/1000);
+    const h = Math.floor(totalSec/3600);
+    const m = Math.floor((totalSec%3600)/60);
+    const s = totalSec%60;
+    return pad(h)+':'+pad(m)+':'+pad(s);
   }
-  return result;
-}
-function floatTo16BitPCM(view, offset, input){
-  for(let i=0; i<input.length; i++, offset+=2){
-    const s = Math.max(-1, Math.min(1, input[i]));
-    view.setInt16(offset, s < 0 ? s*0x8000 : s*0x7FFF, true);
+  function currentElapsedMs(){
+    const counting = (state==='recording' || state==='interrupted');
+    return elapsedBeforePause + (counting ? (Date.now()-startTime) : 0);
   }
-}
-function audioBufferToWavBlob(audioBuffer){
-  const numChannels = audioBuffer.numberOfChannels >= 2 ? 2 : 1;
-  const sampleRate = audioBuffer.sampleRate;
-  const bitDepth = 16;
-
-  const samples = numChannels === 2
-    ? interleaveChannels(audioBuffer.getChannelData(0), audioBuffer.getChannelData(1))
-    : audioBuffer.getChannelData(0);
-
-  const dataLength = samples.length * (bitDepth/8);
-  const buffer = new ArrayBuffer(44 + dataLength);
-  const view = new DataView(buffer);
-
-  writeWavString(view, 0, 'RIFF');
-  view.setUint32(4, 36 + dataLength, true);
-  writeWavString(view, 8, 'WAVE');
-  writeWavString(view, 12, 'fmt ');
-  view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true); // PCM
-  view.setUint16(22, numChannels, true);
-  view.setUint32(24, sampleRate, true);
-  view.setUint32(28, sampleRate * numChannels * bitDepth/8, true);
-  view.setUint16(32, numChannels * bitDepth/8, true);
-  view.setUint16(34, bitDepth, true);
-  writeWavString(view, 36, 'data');
-  view.setUint32(40, dataLength, true);
-
-  floatTo16BitPCM(view, 44, samples);
-  return new Blob([view], { type: 'audio/wav' });
-}
-async function blobToWavBase64(blob){
-  const arrayBuffer = await blob.arrayBuffer();
-  const AudioContextCls = window.AudioContext || window.webkitAudioContext;
-  const audioCtx = new AudioContextCls();
-  try{
-    const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
-    const wavBlob = audioBufferToWavBlob(audioBuffer);
-    return await blobToBase64(wavBlob);
-  } finally {
-    audioCtx.close();
+  function sleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
+  function escapeHtmlSimple(str){
+    const d = document.createElement('div'); d.textContent = str; return d.innerHTML;
   }
-}
+  function slug(str){
+    return String(str||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').replace(/Đ/g,'D')
+      .replace(/[^a-zA-Z0-9_\-]/g,'_').replace(/_+/g,'_');
+  }
+  function extFor(type){
+    if(/mp4|aac/i.test(type||'')) return '.m4a';
+    if(/ogg/i.test(type||'')) return '.ogg';
+    return '.webm';
+  }
+  function segFileName(seg){
+    return slug(seg.sessionName || 'PhienLamViec') + '_doan' + String(seg.index+1).padStart(2,'0') + extFor(seg.mimeType);
+  }
+  function sortedSegments(){
+    return segments.slice().sort(function(a,b){
+      return ((a.startedEpoch||0) - (b.startedEpoch||0)) || (a.index - b.index);
+    });
+  }
 
-function parseTranscribeResult(text){
-  const marker = /##\s*TRANSCRIPT/i;
-  const match = text.search(marker);
-  if(match === -1) return { keyPoints: text.trim(), transcript: '' };
-  let keyPointsPart = text.slice(0, match).replace(/##\s*Ý\s*CHÍNH\s*/i, '').trim();
-  let transcriptPart = text.slice(match).replace(/##\s*TRANSCRIPT[^\n]*\n?/i, '').trim();
-  return { keyPoints: keyPointsPart || '(Không tách được ý chính rõ ràng — xem transcript đầy đủ bên dưới.)', transcript: transcriptPart };
-}
+  function setStatus(text, dotClass){
+    statusText.textContent = text;
+    statusDot.className = 'dot' + (dotClass ? ' '+dotClass : '');
+  }
+  function showRuntimeError(html){
+    bannerRuntimeError.innerHTML = html;
+    bannerRuntimeError.classList.add('show');
+  }
+  function clearRuntimeError(){
+    bannerRuntimeError.classList.remove('show');
+    bannerRuntimeError.innerHTML = '';
+  }
+  function showInterruptBanner(html){
+    bannerInterrupt.innerHTML = html;
+    bannerInterrupt.classList.add('show');
+  }
+  function clearInterruptBanner(){
+    bannerInterrupt.classList.remove('show');
+    bannerInterrupt.innerHTML = '';
+    document.title = originalTitle;
+  }
+  function showNotice(html){
+    bannerNotice.innerHTML = html;
+    bannerNotice.classList.add('show');
+  }
+  function clearNotice(){
+    bannerNotice.classList.remove('show');
+    bannerNotice.innerHTML = '';
+  }
 
-async function processRecording(note){
-  note.status = 'processing';
-  note.error = '';
-  renderNotes();
+  function updateTimer(){
+    timerEl.textContent = fmtElapsed(currentElapsedMs());
+  }
 
-  const prompt = `Hãy nghe đoạn ghi âm này (tiếng Việt) và thực hiện đúng 2 việc, phân tách rõ bằng 2 tiêu đề dưới đây:
-## Ý CHÍNH
-Tóm tắt các ý chính dưới dạng gạch đầu dòng ngắn gọn, dễ đọc lại sau, giữ đúng các số liệu/tên riêng nếu có nhắc tới.
-
-## TRANSCRIPT ĐẦY ĐỦ
-Chép lại toàn bộ lời nói trong ghi âm, càng sát càng tốt.`;
-
-  document.getElementById('rec-processing').style.display = 'flex';
-  try{
-    let resultText;
-    if(!CONFIG.WEB_APP_URL){
-      await new Promise(r=>setTimeout(r, 1200));
-      resultText = "## Ý CHÍNH\n- (Dữ liệu mẫu) Đây là ý chính minh hoạ — sau khi dán WEB_APP_URL trong CONFIG, đoạn này sẽ là nội dung AI nghe được thật từ ghi âm của bạn.\n- Ý thứ hai minh hoạ.\n\n## TRANSCRIPT ĐẦY ĐỦ\n(Dữ liệu mẫu) Đây là bản chép lời minh hoạ, sẽ được thay bằng transcript thật khi gắn API.";
-    } else {
-      let base64, mimeTypeToSend;
+  // ---------- Lưu tạm trong máy (IndexedDB) ----------
+  let dbPromise = null;
+  function openDb(){
+    if(dbPromise) return dbPromise;
+    dbPromise = new Promise(function(resolve){
       try{
-        base64 = await blobToWavBase64(note.audioBlob);
-        mimeTypeToSend = 'audio/wav';
-      }catch(convErr){
-        console.warn('Không chuyển được sang WAV, gửi nguyên định dạng gốc (có thể kém chính xác hơn):', convErr);
-        base64 = await blobToBase64(note.audioBlob);
-        mimeTypeToSend = (note.audioMime || 'audio/webm').split(';')[0];
+        if(!window.indexedDB){ resolve(null); return; }
+        const r = indexedDB.open('ksnb_ghiam_v1', 1);
+        r.onupgradeneeded = function(){
+          const db = r.result;
+          db.createObjectStore('segments', {keyPath:'key'});
+          const c = db.createObjectStore('chunks', {keyPath:'id', autoIncrement:true});
+          c.createIndex('segKey','segKey',{unique:false});
+        };
+        r.onsuccess = function(){ resolve(r.result); };
+        r.onerror = function(){ resolve(null); };
+        r.onblocked = function(){ resolve(null); };
+      }catch(e){ resolve(null); }
+    });
+    return dbPromise;
+  }
+  function idbRun(storeNames, mode, fn){
+    return openDb().then(function(db){
+      if(!db) return null;
+      return new Promise(function(resolve, reject){
+        const tx = db.transaction(storeNames, mode);
+        tx.oncomplete = function(){ resolve(true); };
+        tx.onerror = function(){ reject(tx.error); };
+        tx.onabort = function(){ reject(tx.error); };
+        fn(tx);
+      });
+    });
+  }
+  function segToRecord(seg){
+    return {
+      key: seg.key, sessionId: seg.sessionId, sessionName: seg.sessionName, lang: seg.lang,
+      index: seg.index, startMs: seg.startMs, endMs: seg.endMs,
+      startedAt: seg.startedAt, startedEpoch: seg.startedEpoch,
+      status: seg.status, text: seg.text, error: seg.error, dbError: seg.dbError,
+      dbId: seg.dbId, dbTextSaved: seg.dbTextSaved, mimeType: seg.mimeType,
+      updatedAt: Date.now()
+    };
+  }
+  function idbPutSegment(seg){
+    return idbRun(['segments'], 'readwrite', function(tx){
+      tx.objectStore('segments').put(segToRecord(seg));
+    }).catch(function(e){ console.warn('Không lưu tạm được thông tin đoạn:', e); });
+  }
+  function idbAddChunk(segKey, blob){
+    return idbRun(['chunks'], 'readwrite', function(tx){
+      tx.objectStore('chunks').add({segKey: segKey, blob: blob});
+    }).catch(function(e){ console.warn('Không lưu tạm được dữ liệu âm thanh:', e); });
+  }
+  function idbGetAllSegments(){
+    return openDb().then(function(db){
+      if(!db) return [];
+      return new Promise(function(resolve, reject){
+        const req = db.transaction('segments','readonly').objectStore('segments').getAll();
+        req.onsuccess = function(){ resolve(req.result || []); };
+        req.onerror = function(){ reject(req.error); };
+      });
+    }).catch(function(){ return []; });
+  }
+  function idbGetChunks(segKey){
+    return openDb().then(function(db){
+      if(!db) return [];
+      return new Promise(function(resolve, reject){
+        const req = db.transaction('chunks','readonly').objectStore('chunks').index('segKey').getAll(IDBKeyRange.only(segKey));
+        req.onsuccess = function(){
+          const arr = req.result || [];
+          arr.sort(function(a,b){ return a.id - b.id; });
+          resolve(arr);
+        };
+        req.onerror = function(){ reject(req.error); };
+      });
+    }).catch(function(){ return []; });
+  }
+  function idbDeleteSegment(segKey){
+    return idbRun(['segments','chunks'], 'readwrite', function(tx){
+      tx.objectStore('segments').delete(segKey);
+      const chunkStore = tx.objectStore('chunks');
+      const req = chunkStore.index('segKey').openKeyCursor(IDBKeyRange.only(segKey));
+      req.onsuccess = function(){
+        const cur = req.result;
+        if(cur){ chunkStore.delete(cur.primaryKey); cur.continue(); }
+      };
+    }).catch(function(e){ console.warn('Không xóa được bản tạm:', e); });
+  }
+
+  // ---------- Hiển thị ----------
+  function renderTranscript(){
+    if(!transcriptText){
+      transcriptEl.innerHTML = '<span class="placeholder">Văn bản từng đoạn sẽ tự hiện ra ở đây khi xử lý xong...</span>';
+      wordCountEl.textContent = '0 từ';
+      return;
+    }
+    transcriptEl.textContent = transcriptText;
+    transcriptEl.scrollTop = transcriptEl.scrollHeight;
+    const words = transcriptText.trim().split(/\s+/).filter(Boolean).length;
+    wordCountEl.textContent = words + ' từ';
+  }
+  let transcriptText = '';
+
+  function segTitle(seg){
+    return (seg.sessionName ? seg.sessionName + ' · ' : '') + 'Đoạn ' + (seg.index+1);
+  }
+  function segClock(seg){
+    try{ return new Date(seg.startedAt).toLocaleString('vi-VN'); }catch(e){ return ''; }
+  }
+
+  function renderCombinedTranscript(){
+    const parts = sortedSegments().filter(function(seg){ return seg.status !== 'recording'; }).map(function(seg){
+      const label = segTitle(seg) + ' (' + fmtElapsed(seg.startMs) + ' – ' + fmtElapsed(seg.endMs) + ') · ' + segClock(seg);
+      if(seg.text) return '----- ' + label + ' -----\n' + seg.text;
+      if(seg.error) return '----- ' + label + ' -----\n[LỖI - chưa chuyển được: ' + seg.error + ']';
+      return '----- ' + label + ' -----\n[Chưa xử lý]';
+    });
+    transcriptText = parts.join('\n\n');
+    renderTranscript();
+  }
+
+  const STATUS_LABEL = {
+    recording: 'Đang ghi...',
+    pending: 'Chờ xử lý',
+    processing: 'Đang xử lý...',
+    done: 'Đã lưu vào CSDL',
+    local: 'Mới lưu trong máy',
+    error: 'Lỗi - chưa xong'
+  };
+
+  function renderSegmentsList(){
+    if(segments.length===0){ segmentsListEl.innerHTML=''; return; }
+    const rows = sortedSegments().map(function(seg){
+      const timeLabel = fmtElapsed(seg.startMs) + ' – ' + fmtElapsed(seg.endMs);
+      const statusClass = seg.status || 'pending';
+      const statusLabel = STATUS_LABEL[statusClass] || statusClass;
+      const recoveredNote = seg.recovered ? ' <span class="seg-time">(khôi phục sau sự cố)</span>' : '';
+      const errNote = seg.error ? ('<div style="color:#7a2a22; margin-top:4px;">' + escapeHtmlSimple(seg.error) + '</div>') : '';
+      const dbErrNote = seg.dbError ? ('<div style="color:#7a2a22; margin-top:4px;">Chưa lưu được vào CSDL: ' + escapeHtmlSimple(seg.dbError) + '</div>') : '';
+      const dlBtn = seg.blob ? ('<button class="btn small" data-seg-download="'+seg.key+'">Tải âm thanh</button>') : '';
+      return '<div class="seg-row"><div class="seg-row-top">'+
+        '<span class="seg-label">'+escapeHtmlSimple(segTitle(seg))+recoveredNote+'</span>'+
+        '<span class="seg-time">'+escapeHtmlSimple(segClock(seg))+' · '+timeLabel+'</span>'+
+        '<span class="seg-status '+statusClass+'">'+statusLabel+'</span>'+
+        dlBtn+
+        '</div>'+errNote+dbErrNote+'</div>';
+    }).join('');
+    segmentsListEl.innerHTML = rows;
+    segmentsListEl.querySelectorAll('[data-seg-download]').forEach(function(btn){
+      btn.addEventListener('click', function(){
+        const key = btn.getAttribute('data-seg-download');
+        const seg = segments.find(function(s){ return s.key===key; });
+        if(seg && seg.blob) downloadBlob(seg.blob, segFileName(seg));
+      });
+    });
+    downloadAllAudioBtn.disabled = !segments.some(function(s){ return s.blob; });
+    downloadTextBtn.disabled = !segments.some(function(s){ return s.text; });
+    retryBtn.disabled = !segments.some(function(s){ return s.status!=='done' && s.status!=='recording'; });
+    clearBtn.disabled = (segments.length===0) || (state==='recording' || state==='paused' || state==='interrupted');
+  }
+
+  function buildTranscriptText(){
+    const names = Array.from(new Set(segments.map(function(s){ return s.sessionName; }).filter(Boolean)));
+    const header = 'VĂN BẢN CHUYỂN ĐỔI TỰ ĐỘNG (do Gemini AI chuyển từ âm thanh - CẦN ĐỐI CHIẾU, CHỈNH SỬA TRƯỚC KHI DÙNG CHÍNH THỨC)\n' +
+      'Buổi: ' + (names.join('; ') || '(chưa đặt tên)') + '\n' +
+      'Tạo lúc: ' + new Date().toLocaleString('vi-VN') + '\n' +
+      '----------------------------------------\n\n';
+    return header + transcriptText + '\n';
+  }
+
+  function downloadBlob(blob, filename){
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function(){URL.revokeObjectURL(url);}, 4000);
+  }
+
+  function downloadAllSegments(){
+    sortedSegments().filter(function(s){ return s.blob; }).forEach(function(seg, i){
+      setTimeout(function(){ downloadBlob(seg.blob, segFileName(seg)); }, i*400);
+    });
+  }
+
+  function blobToBase64(blob){
+    return new Promise(function(resolve, reject){
+      const reader = new FileReader();
+      reader.onloadend = function(){
+        const dataUrl = reader.result;
+        resolve(dataUrl.split(',')[1]);
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  // ---------- Giữ màn hình sáng (tùy chọn) ----------
+  async function acquireWakeLock(){
+    try{
+      if(wakeLockChk.checked && 'wakeLock' in navigator && !wakeLock){
+        wakeLock = await navigator.wakeLock.request('screen');
+        wakeLock.addEventListener('release', function(){ wakeLock = null; });
       }
-      const res = await fetch(CONFIG.WEB_APP_URL, {
+    }catch(e){ wakeLock = null; }
+  }
+  function releaseWakeLock(){
+    try{ if(wakeLock){ wakeLock.release(); } }catch(e){}
+    wakeLock = null;
+  }
+
+  // ---------- Ghi âm theo từng đoạn ----------
+  function attachStreamWatchers(){
+    const track = stream && stream.getAudioTracks()[0];
+    if(!track) return;
+    track.onended = function(){
+      if(stream && stream.getAudioTracks()[0]===track){
+        beginInterruption('Micro bị ngắt (thường do có cuộc gọi đến hoặc ứng dụng khác chiếm micro).');
+      }
+    };
+    track.onmute = function(){
+      if(state==='recording'){
+        showNotice('Micro đang tạm bị khóa (có thể đang có cuộc gọi). Âm thanh trong lúc này có thể bị trống.');
+      }
+    };
+    track.onunmute = function(){ clearNotice(); };
+  }
+
+  function startNewSegmentRecorder(){
+    const idx = segmentIndex;
+    const rec = new MediaRecorder(stream);
+    const nowElapsed = currentElapsedMs();
+    const seg = {
+      key: sessionId + '_' + idx,
+      sessionId: sessionId, sessionName: currentSessionName, lang: currentLang,
+      index: idx, startMs: nowElapsed, endMs: nowElapsed,
+      startedAt: new Date().toISOString(), startedEpoch: Date.now(),
+      status: 'recording', text: null, error: null, dbError: null,
+      dbId: null, dbTextSaved: false, mimeType: rec.mimeType || 'audio/webm',
+      blob: null, chunks: [], queued: false, recovered: false
+    };
+    segments.push(seg);
+    currentSeg = seg;
+    rec._chain = idbPutSegment(seg);
+    rec.ondataavailable = function(e){
+      if(e.data && e.data.size>0){
+        seg.chunks.push(e.data);
+        seg.endMs = currentElapsedMs();
+        rec._chain = rec._chain.then(function(){ return idbAddChunk(seg.key, e.data); })
+                               .then(function(){ return idbPutSegment(seg); });
+      }
+    };
+    rec.onerror = function(){
+      beginInterruption('Bộ ghi âm báo lỗi.');
+    };
+    rec.onstop = async function(){
+      try{ await rec._chain; }catch(e){}
+      const reason = rec._reason;
+      if(seg.chunks.length===0){
+        segments = segments.filter(function(s){ return s!==seg; });
+        await idbDeleteSegment(seg.key);
+      } else {
+        seg.blob = new Blob(seg.chunks, {type: seg.mimeType});
+        seg.chunks = [];
+        seg.status = 'pending';
+        await idbPutSegment(seg);
+        if(autoBackupChk.checked){ downloadBlob(seg.blob, segFileName(seg)); }
+        enqueueSegmentProcessing(seg);
+      }
+      renderSegmentsList();
+
+      if(reason==='user'){
+        finalizeStoppedUI();
+      } else if(reason==='rotate'){
+        if(state!=='recording'){ finalizeStoppedUI(); return; }
+        try{
+          segmentIndex++;
+          startNewSegmentRecorder();
+        }catch(err){
+          beginInterruption('Không mở được đoạn ghi mới.');
+        }
+      } else if(reason==='interrupt'){
+        // đã xử lý trong beginInterruption
+      } else {
+        beginInterruption('Ghi âm bị dừng ngoài ý muốn.');
+      }
+    };
+    rec.start(1000);
+    mediaRecorder = rec;
+    renderSegmentsList();
+  }
+
+  function rotateSegment(){
+    if(state!=='recording' || !mediaRecorder || mediaRecorder.state==='inactive' || mediaRecorder._reason) return;
+    mediaRecorder._reason = 'rotate';
+    try{ mediaRecorder.stop(); }catch(e){ beginInterruption('Không cắt được đoạn ghi.'); }
+  }
+
+  function tick(){
+    updateTimer();
+    if(state!=='recording') return;
+    const rec = mediaRecorder;
+    const track = stream && stream.getAudioTracks()[0];
+    if(!rec || !track || track.readyState==='ended' || (rec.state==='inactive' && !rec._reason)){
+      beginInterruption('Micro hoặc bộ ghi âm đã ngừng hoạt động.');
+      return;
+    }
+    if(currentSeg && rec.state==='recording' && !rec._reason &&
+       (currentElapsedMs() - currentSeg.startMs) >= segmentMinutes*60*1000){
+      rotateSegment();
+    }
+  }
+
+  async function startRecording(){
+    if(!backendUrlInput.value.trim() || !apiKeyInput.value.trim()){
+      const missing = [];
+      if(!backendUrlInput.value.trim()) missing.push('địa chỉ Apps Script (chưa có thì dữ liệu chỉ nằm tạm trong máy)');
+      if(!apiKeyInput.value.trim()) missing.push('Gemini API Key (chưa có thì chưa ra văn bản)');
+      if(!confirm('Bạn chưa nhập: ' + missing.join('; ') + '.\nVẫn bắt đầu ghi âm?')) return;
+    }
+    try{
+      stream = await navigator.mediaDevices.getUserMedia({audio:true});
+    }catch(err){
+      alert('Không thể truy cập micro. Vui lòng cho phép quyền micro cho trang này rồi thử lại.');
+      return;
+    }
+    segments = segments.filter(function(s){ return s.status!=='done'; });
+    segmentIndex = 0;
+    clearRuntimeError(); clearInterruptBanner(); clearNotice();
+
+    segmentMinutes = parseFloat(segmentMinutesSelect.value) || 20;
+    currentLang = langSelect.value;
+    const d = new Date();
+    currentSessionName = sessionNameInput.value.trim() ||
+      ('GhiAm_' + d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate()) + '_' + pad(d.getHours()) + 'h' + pad(d.getMinutes()));
+    sessionId = String(Date.now());
+
+    state = 'recording';
+    startTime = Date.now();
+    elapsedBeforePause = 0;
+    attachStreamWatchers();
+    try{
+      startNewSegmentRecorder();
+    }catch(err){
+      state = 'idle';
+      try{ stream.getTracks().forEach(function(t){ t.stop(); }); }catch(e){}
+      alert('Trình duyệt này không khởi động được bộ ghi âm: ' + ((err && err.message) || err));
+      return;
+    }
+
+    setRecordingUI();
+    acquireWakeLock();
+    clearInterval(timerInterval);
+    timerInterval = setInterval(tick, 500);
+    updateTimer();
+  }
+
+  function setRecordingUI(){
+    recBtn.className = 'rec-button recording';
+    waveform.classList.add('active');
+    setStatus('Đang ghi âm', 'on');
+    startBtn.disabled = true;
+    pauseBtn.disabled = false;
+    pauseBtn.style.display = 'inline-block';
+    resumeBtn.style.display = 'none';
+    resumeBtn.textContent = 'Tiếp tục';
+    stopBtn.disabled = false;
+    langSelect.disabled = true;
+    segmentMinutesSelect.disabled = true;
+    renderSegmentsList();
+  }
+
+  function pauseRecording(){
+    if(state!=='recording') return;
+    if(mediaRecorder && mediaRecorder.state==='recording'){ mediaRecorder.pause(); }
+    elapsedBeforePause += Date.now()-startTime;
+    state = 'paused';
+    recBtn.className = 'rec-button paused';
+    waveform.classList.remove('active');
+    setStatus('Tạm dừng', '');
+    pauseBtn.style.display = 'none';
+    resumeBtn.style.display = 'inline-block';
+    resumeBtn.disabled = false;
+    resumeBtn.textContent = 'Tiếp tục';
+    clearInterval(timerInterval);
+    renderSegmentsList();
+  }
+
+  function resumeRecording(){
+    if(state!=='paused') return;
+    const track = stream && stream.getAudioTracks()[0];
+    const deadMic = !track || track.readyState==='ended' || !mediaRecorder || mediaRecorder.state==='inactive';
+    if(!deadMic && mediaRecorder.state==='paused'){ mediaRecorder.resume(); }
+    startTime = Date.now();
+    state = 'recording';
+    timerInterval = setInterval(tick, 500);
+    setRecordingUI();
+    if(deadMic){ beginInterruption('Micro đã bị ngắt trong lúc tạm dừng.'); }
+  }
+
+  // ---------- Xử lý gián đoạn (cuộc gọi đến, micro bị chiếm...) ----------
+  function beginInterruption(reason){
+    if(state!=='recording') return;
+    state = 'interrupted';
+    const rec = mediaRecorder;
+    if(rec && rec.state!=='inactive'){
+      rec._reason = 'interrupt';
+      try{ rec.stop(); }catch(e){}
+    }
+    try{ if(stream){ stream.getTracks().forEach(function(t){ t.stop(); }); } }catch(e){}
+
+    recBtn.className = 'rec-button interrupted';
+    waveform.classList.remove('active');
+    setStatus('Bị gián đoạn - đang chờ ghi tiếp', 'warn');
+    pauseBtn.style.display = 'none';
+    resumeBtn.style.display = 'inline-block';
+    resumeBtn.disabled = false;
+    resumeBtn.textContent = 'Tiếp tục ghi âm ngay';
+    showInterruptBanner('<strong>Ghi âm đang bị gián đoạn.</strong> ' + escapeHtmlSimple(reason) +
+      ' Phần đã ghi <strong>đã được lưu an toàn</strong>. Ứng dụng sẽ tự ghi tiếp khi micro rảnh; hoặc bấm "Tiếp tục ghi âm ngay". Khi cuộc gọi xong, hãy mở lại trang này.');
+    document.title = '⚠ Gián đoạn - ' + originalTitle;
+    try{ if(navigator.vibrate) navigator.vibrate([200,100,200]); }catch(e){}
+
+    clearInterval(interruptRetryTimer);
+    interruptRetryTimer = setInterval(function(){ tryResumeAfterInterruption(false); }, 4000);
+    renderSegmentsList();
+  }
+
+  async function tryResumeAfterInterruption(manual){
+    if(state!=='interrupted' || resumingNow) return;
+    resumingNow = true;
+    try{
+      const s = await navigator.mediaDevices.getUserMedia({audio:true});
+      if(state!=='interrupted'){ s.getTracks().forEach(function(t){ t.stop(); }); return; }
+      stream = s;
+      attachStreamWatchers();
+      segmentIndex++;
+      state = 'recording';
+      startNewSegmentRecorder();
+      clearInterval(interruptRetryTimer);
+      clearInterruptBanner();
+      setRecordingUI();
+      acquireWakeLock();
+      showNotice('Đã tự ghi tiếp lúc ' + new Date().toLocaleTimeString('vi-VN') + ' (sang đoạn mới). Phần trước đó đã được lưu.');
+    }catch(err){
+      if(manual){
+        alert('Chưa mở lại được micro (có thể cuộc gọi vẫn đang diễn ra). Ứng dụng sẽ tiếp tục tự thử.');
+      }
+    }finally{
+      resumingNow = false;
+    }
+  }
+
+  function stopRecording(){
+    if(state==='idle' || state==='stopped') return;
+    const prev = state;
+    if(prev==='recording' || prev==='interrupted'){ elapsedBeforePause += Date.now()-startTime; }
+    clearInterval(timerInterval);
+    clearInterval(interruptRetryTimer);
+    state = 'stopped';
+    releaseWakeLock();
+    clearInterruptBanner();
+    if(mediaRecorder && mediaRecorder.state!=='inactive'){
+      mediaRecorder._reason = 'user';
+      try{ mediaRecorder.stop(); }catch(e){ finalizeStoppedUI(); }
+    } else {
+      finalizeStoppedUI();
+    }
+    try{ if(stream){ stream.getTracks().forEach(function(t){ t.stop(); }); } }catch(e){}
+  }
+
+  function finalizeStoppedUI(){
+    recBtn.className = 'rec-button idle';
+    waveform.classList.remove('active');
+    setStatus('Đã kết thúc - các đoạn đang/đã được xử lý bên dưới', 'ok');
+    startBtn.disabled = false;
+    pauseBtn.disabled = true; pauseBtn.style.display='inline-block';
+    resumeBtn.style.display='none';
+    stopBtn.disabled = true;
+    langSelect.disabled = false; segmentMinutesSelect.disabled = false;
+    renderSegmentsList();
+  }
+
+  async function cleanList(){
+    const unfinished = segments.filter(function(s){ return s.status!=='done'; });
+    if(unfinished.length>0){
+      if(!confirm('Còn ' + unfinished.length + ' đoạn CHƯA lưu xong vào cơ sở dữ liệu. Dọn danh sách sẽ XÓA luôn bản tạm trong máy của các đoạn này và không lấy lại được. Vẫn xóa?')) return;
+      for(const s of unfinished){ await idbDeleteSegment(s.key); }
+    }
+    segments = [];
+    processingQueue = [];
+    transcriptText = '';
+    transcribeStatusEl.textContent = '';
+    clearRuntimeError(); clearNotice();
+    timerEl.textContent = '00:00:00';
+    renderTranscript();
+    renderSegmentsList();
+    setStatus('Sẵn sàng','');
+  }
+
+  // ---------- Gemini: chuyển 1 đoạn âm thanh thành văn bản ----------
+  async function geminiUploadFile(blob, apiKey, mimeType){
+    const numBytes = blob.size;
+    const startRes = await fetch('https://generativelanguage.googleapis.com/upload/v1beta/files?key=' + encodeURIComponent(apiKey), {
+      method: 'POST',
+      headers: {
+        'X-Goog-Upload-Protocol': 'resumable',
+        'X-Goog-Upload-Command': 'start',
+        'X-Goog-Upload-Header-Content-Length': String(numBytes),
+        'X-Goog-Upload-Header-Content-Type': mimeType,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({file:{display_name: 'ghiam_' + Date.now()}})
+    });
+    if(!startRes.ok){
+      const t = await startRes.text().catch(function(){return '';});
+      throw new Error('Không khởi tạo được phiên tải lên Gemini (HTTP '+startRes.status+'). ' + t.slice(0,200));
+    }
+    const uploadUrl = startRes.headers.get('X-Goog-Upload-URL');
+    if(!uploadUrl) throw new Error('Không nhận được địa chỉ tải lên từ Gemini (thiếu header X-Goog-Upload-URL).');
+
+    const uploadRes = await fetch(uploadUrl, {
+      method: 'POST',
+      headers: {
+        'X-Goog-Upload-Offset': '0',
+        'X-Goog-Upload-Command': 'upload, finalize'
+      },
+      body: blob
+    });
+    if(!uploadRes.ok){
+      const t = await uploadRes.text().catch(function(){return '';});
+      throw new Error('Tải file lên Gemini thất bại (HTTP '+uploadRes.status+'). ' + t.slice(0,200));
+    }
+    const info = await uploadRes.json();
+    return info.file;
+  }
+
+  async function geminiWaitActive(fileName, apiKey){
+    let st = 'PROCESSING';
+    let info = null;
+    let tries = 0;
+    while(st === 'PROCESSING' && tries < 60){
+      await sleep(2500);
+      const res = await fetch('https://generativelanguage.googleapis.com/v1beta/' + fileName + '?key=' + encodeURIComponent(apiKey));
+      if(!res.ok){
+        const t = await res.text().catch(function(){return '';});
+        throw new Error('Không kiểm tra được trạng thái file trên Gemini (HTTP '+res.status+'). ' + t.slice(0,200));
+      }
+      info = await res.json();
+      st = info.state;
+      tries++;
+    }
+    if(st !== 'ACTIVE') throw new Error('File âm thanh chưa sẵn sàng trên Gemini (trạng thái: '+st+').');
+    return info;
+  }
+
+  async function geminiTranscribe(fileUri, mimeType, apiKey, model, langLabel){
+    const prompt = 'Hãy phiên âm (transcribe) toàn bộ nội dung audio này thành văn bản ' + langLabel + ', đầy đủ, chính xác từng câu nói, theo đúng thứ tự thời gian. Đây chỉ là MỘT đoạn trích trong một buổi họp dài hơn, có thể bắt đầu/kết thúc giữa câu - cứ phiên âm đúng những gì nghe được trong đoạn này. Nếu nghe được nhiều người nói khác nhau, hãy xuống dòng phân đoạn theo lượt nói (không cần ghi tên người nói nếu không xác định được). Không tóm tắt, không bỏ sót, không thêm bình luận hay nhận xét của bạn. Chỉ trả về đúng phần văn bản đã phiên âm, không thêm gì khác.';
+    const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent?key=' + encodeURIComponent(apiKey), {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({
+        contents: [{
+          parts: [
+            {fileData: {fileUri: fileUri, mimeType: mimeType}},
+            {text: prompt}
+          ]
+        }]
+      })
+    });
+    if(!res.ok){
+      const t = await res.text().catch(function(){return '';});
+      throw new Error('Gemini báo lỗi khi tạo văn bản (HTTP '+res.status+'). ' + t.slice(0,300));
+    }
+    const data = await res.json();
+    const candidate = data.candidates && data.candidates[0];
+    const parts = (candidate && candidate.content && candidate.content.parts) || [];
+    const text = parts.map(function(p){return p.text||'';}).join('\n').trim();
+    if(!text){
+      const blockReason = data.promptFeedback && data.promptFeedback.blockReason;
+      const finishReason = candidate && candidate.finishReason;
+      let detail;
+      if(blockReason) detail = 'Bị bộ lọc an toàn của Gemini chặn (blockReason: ' + blockReason + ').';
+      else if(finishReason && finishReason !== 'STOP') detail = 'Model dừng sớm, lý do: ' + finishReason + ' (có thể do file quá dài/vượt giới hạn token).';
+      else detail = 'Không rõ nguyên nhân từ phía Gemini.';
+      throw new Error('Gemini không trả về văn bản. ' + detail + ' Dữ liệu thô (rút gọn): ' + JSON.stringify(data).slice(0,500));
+    }
+    return text;
+  }
+
+  // ---------- Gọi backend (Apps Script -> Sheet + Drive) ----------
+  async function postBackend(payload){
+    const backendUrl = backendUrlInput.value.trim();
+    const ctrl = new AbortController();
+    const to = setTimeout(function(){ ctrl.abort(); }, 180000);
+    try{
+      const res = await fetch(backendUrl, {
         method: 'POST',
-        headers: {'Content-Type':'text/plain;charset=utf-8'},
-        body: JSON.stringify({
-          action: 'transcribe',
-          audioBase64: base64,
-          mimeType: mimeTypeToSend,
-          prompt,
-          token: CONFIG.ACCESS_TOKEN || undefined
-        })
+        headers: {'Content-Type': 'text/plain;charset=utf-8'},
+        body: JSON.stringify(payload),
+        signal: ctrl.signal
       });
       const data = await res.json();
-      if(data.error) throw new Error(data.error);
-      resultText = data.text || '';
-      if(!resultText) throw new Error('AI không trả về nội dung.');
+      if(!data.ok) throw new Error(data.error || 'Backend trả về lỗi không rõ');
+      return data;
+    } finally {
+      clearTimeout(to);
     }
-    const parsed = parseTranscribeResult(resultText);
-    note.keyPoints = parsed.keyPoints;
-    note.transcript = parsed.transcript;
-    note.status = 'done';
-  }catch(err){
-    console.error('Lỗi xử lý ghi âm:', err);
-    note.status = 'error';
-    note.error = err.message;
   }
-  document.getElementById('rec-processing').style.display = 'none';
-  saveNotes();
-  renderNotes();
-}
 
-/* ======================================================================
-   KHỞI TẠO
-====================================================================== */
-loadNotes();
-// Ghi chú nạp lại từ localStorage sẽ không còn audioBlob/audioUrl (đã mất khi tải lại trang)
-notes.forEach(n => { n.hasAudioThisSession = false; });
-renderNotes();
+  async function saveSegmentToDatabase(seg){
+    if(!backendUrlInput.value.trim()){
+      seg.dbError = 'Chưa nhập địa chỉ Apps Script nên dữ liệu mới chỉ lưu tạm trong máy này.';
+      return;
+    }
+    const hasText = !!seg.text;
+    if(seg.dbId && seg.dbTextSaved === hasText){ seg.dbError = null; return; }
+    try{
+      if(seg.dbId){
+        // Bản trước đã lưu nhưng chưa có văn bản: xóa bản cũ rồi lưu lại bản đầy đủ
+        try{
+          await postBackend({action:'delete', id: seg.dbId});
+        }catch(e){
+          if(!/Khong tim thay/i.test((e && e.message) || '')) throw e;
+        }
+        seg.dbId = null;
+      }
+      const base64 = await blobToBase64(seg.blob);
+      const data = await postBackend({
+        action: 'addSegment',
+        session: seg.sessionName || '',
+        segmentIndex: seg.index,
+        startLabel: fmtElapsed(seg.startMs),
+        endLabel: fmtElapsed(seg.endMs),
+        timestamp: seg.startedAt,
+        text: seg.text || '[Chưa chuyển được văn bản' + (seg.error ? ': ' + seg.error : '') + ']',
+        audioBase64: base64,
+        mimeType: seg.mimeType || 'audio/webm',
+        filename: segFileName(seg)
+      });
+      seg.dbId = data.id;
+      seg.dbTextSaved = hasText;
+      seg.dbError = null;
+    }catch(err){
+      console.error('Lưu CSDL thất bại cho '+segTitle(seg)+':', err);
+      seg.dbError = (err && err.message) ? err.message : String(err);
+    }
+  }
+
+  // ---------- Hàng đợi xử lý: ghi xong -> Gemini -> lưu CSDL (chạy nền, tuần tự) ----------
+  function enqueueSegmentProcessing(seg){
+    if(seg.queued || !seg.blob) return;
+    seg.queued = true;
+    processingQueue.push(seg);
+    runQueue();
+  }
+
+  async function runQueue(){
+    if(queueRunning) return;
+    queueRunning = true;
+    while(processingQueue.length>0){
+      const seg = processingQueue.shift();
+      try{ await processSegment(seg); }catch(e){ console.error(e); }
+      seg.queued = false;
+    }
+    queueRunning = false;
+  }
+
+  async function processSegment(seg){
+    seg.status = 'processing';
+    renderSegmentsList();
+    idbPutSegment(seg);
+    transcribeStatusEl.textContent = 'Đang xử lý ' + segTitle(seg) + '...';
+
+    const apiKey = apiKeyInput.value.trim();
+    if(!seg.text){
+      if(!apiKey){
+        seg.error = 'Chưa nhập Gemini API Key nên chỉ lưu được âm thanh, chưa có văn bản.';
+      } else {
+        seg.error = null;
+        const model = modelSelect.value;
+        const langLabel = seg.lang === 'en' ? 'tiếng Anh' : 'tiếng Việt';
+        for(let attempt=0; attempt<3 && !seg.text; attempt++){
+          try{
+            const mimeType = seg.mimeType || 'audio/webm';
+            const fileInfo = await geminiUploadFile(seg.blob, apiKey, mimeType);
+            const activeInfo = fileInfo.state === 'ACTIVE' ? fileInfo : await geminiWaitActive(fileInfo.name, apiKey);
+            seg.text = await geminiTranscribe(activeInfo.uri, activeInfo.mimeType || mimeType, apiKey, model, langLabel);
+            seg.error = null;
+            await idbPutSegment(seg); // giữ lại văn bản, khỏi gọi lại Gemini nếu bước lưu CSDL lỗi
+          }catch(err){
+            console.error(segTitle(seg)+' lỗi Gemini (lần '+(attempt+1)+'):', err);
+            seg.error = (err && err.message) ? err.message : String(err);
+            if(attempt<2) await sleep(5000*(attempt+1));
+          }
+        }
+      }
+    }
+    renderCombinedTranscript();
+
+    await saveSegmentToDatabase(seg);
+
+    const savedOk = !!(seg.dbId && seg.dbTextSaved === !!seg.text);
+    if(!backendUrlInput.value.trim()){
+      seg.status = seg.text ? 'local' : 'error';
+    } else if(savedOk && seg.text){
+      seg.status = 'done';
+    } else {
+      seg.status = 'error';
+    }
+
+    if(seg.status==='done'){
+      await idbDeleteSegment(seg.key); // đã vào Google Sheet/Drive, xóa bản tạm trong máy
+    } else {
+      await idbPutSegment(seg);
+    }
+    renderCombinedTranscript();
+    renderSegmentsList();
+
+    const anyIssue = segments.some(function(s){ return s.status==='error' || s.status==='local'; });
+    if(anyIssue){
+      showRuntimeError('<strong>Có đoạn chưa lưu xong.</strong> Bản âm thanh vẫn được giữ trong máy. Xem chi tiết dưới từng đoạn; app sẽ tự thử lại khi có mạng, hoặc bấm "Xử lý / thử lại đoạn chưa xong".');
+    } else {
+      clearRuntimeError();
+    }
+    const doneCount = segments.filter(function(s){ return s.status==='done'; }).length;
+    transcribeStatusEl.textContent = doneCount + '/' + segments.length + ' đoạn đã lưu xong vào cơ sở dữ liệu.';
+  }
+
+  function retryUnfinishedSegments(){
+    const need = segments.filter(function(s){ return s.status!=='done' && s.status!=='recording' && s.blob; });
+    if(need.length===0){ return 0; }
+    need.forEach(function(s){ enqueueSegmentProcessing(s); });
+    return need.length;
+  }
+
+  // ---------- Khôi phục sau sự cố (mở lại app, tải lại trang, trình duyệt bị tắt) ----------
+  async function recoverFromLocal(){
+    const recs = await idbGetAllSegments();
+    const now = Date.now();
+    let count = 0, skippedYoung = false;
+    for(const rec of recs){
+      if(segments.some(function(s){ return s.key===rec.key; })) continue;
+      if(rec.status==='recording' && (now - (rec.updatedAt||0)) < 20000){ skippedYoung = true; continue; }
+      const chunks = await idbGetChunks(rec.key);
+      if(chunks.length===0){ await idbDeleteSegment(rec.key); continue; }
+      const keepStatus = (rec.status==='error' || rec.status==='local');
+      const seg = Object.assign({}, rec, {
+        blob: new Blob(chunks.map(function(c){ return c.blob; }), {type: rec.mimeType || 'audio/webm'}),
+        chunks: [],
+        status: keepStatus ? rec.status : 'pending',
+        recovered: true,
+        queued: false
+      });
+      segments.push(seg);
+      count++;
+    }
+    if(skippedYoung){ setTimeout(recoverFromLocal, 25000); }
+    if(count>0){
+      renderCombinedTranscript();
+      renderSegmentsList();
+      const canAuto = apiKeyInput.value.trim() && backendUrlInput.value.trim();
+      showNotice('<strong>Đã khôi phục ' + count + ' đoạn ghi âm</strong> còn dang dở từ lần trước (có thể do cuộc gọi, mất điện hoặc đóng trang đột ngột). ' +
+        (canAuto ? 'App đang tự chuyển văn bản và lưu vào cơ sở dữ liệu.' : 'Hãy nhập Gemini API Key và địa chỉ Apps Script rồi bấm "Xử lý / thử lại đoạn chưa xong".'));
+      if(canAuto){ retryUnfinishedSegments(); }
+    }
+  }
+
+  // ---------- Bảng cơ sở dữ liệu (đọc từ Apps Script) ----------
+  async function fetchDbList(){
+    const backendUrl = backendUrlInput.value.trim();
+    if(!backendUrl){ dbListEl.innerHTML = '<span class="placeholder-text">Nhập địa chỉ Apps Script Web App ở trên rồi bấm "Làm mới danh sách".</span>'; return; }
+    dbListEl.innerHTML = '<span class="placeholder-text">Đang tải danh sách...</span>';
+    try{
+      const sep = backendUrl.indexOf('?') >= 0 ? '&' : '?';
+      const res = await fetch(backendUrl + sep + 'action=list');
+      const data = await res.json();
+      if(!data.ok) throw new Error(data.error || 'Lỗi không xác định');
+      renderDbList(data.items || []);
+    }catch(err){
+      dbListEl.innerHTML = '<span class="placeholder-text">Không tải được danh sách.</span>';
+      showRuntimeError('<strong>Không tải được danh sách cơ sở dữ liệu.</strong> ' + escapeHtmlSimple((err&&err.message)||String(err)));
+    }
+  }
+
+  function renderDbList(items){
+    if(items.length===0){ dbListEl.innerHTML = '<span class="placeholder-text">Chưa có dữ liệu nào.</span>'; return; }
+    items.sort(function(a,b){ return new Date(b.timestamp) - new Date(a.timestamp); });
+    dbListEl.innerHTML = items.map(function(it){
+      const label = (it.session||'(chưa đặt tên)') + ' · Đoạn ' + (parseInt(it.segmentIndex,10)+1) + ' (' + it.startLabel + '–' + it.endLabel + ')';
+      const timeLabel = new Date(it.timestamp).toLocaleString('vi-VN');
+      const audioLink = it.driveFileUrl ? ('<a class="btn small" href="'+it.driveFileUrl+'" target="_blank" rel="noopener">Nghe/tải âm thanh</a>') : '';
+      return '<div class="seg-row" data-db-row="'+it.id+'">'+
+        '<div class="seg-row-top">'+
+          '<span class="seg-label">'+escapeHtmlSimple(label)+'</span><span class="seg-time">'+timeLabel+'</span>'+
+          '<button class="btn small" data-db-view="'+it.id+'">Xem</button>'+
+          audioLink+
+          '<button class="btn small danger" data-db-delete="'+it.id+'">Xóa</button>'+
+        '</div>'+
+        '<div class="db-detail" id="dbDetail_'+it.id+'" style="display:none; margin-top:8px;"></div>'+
+      '</div>';
+    }).join('');
+
+    dbListEl.querySelectorAll('[data-db-view]').forEach(function(btn){
+      btn.addEventListener('click', function(){ toggleDbDetail(btn.getAttribute('data-db-view')); });
+    });
+    dbListEl.querySelectorAll('[data-db-delete]').forEach(function(btn){
+      btn.addEventListener('click', function(){ deleteDbRow(btn.getAttribute('data-db-delete')); });
+    });
+  }
+
+  async function toggleDbDetail(id){
+    const el = document.getElementById('dbDetail_'+id);
+    if(!el) return;
+    if(el.style.display !== 'none'){ el.style.display = 'none'; return; }
+    el.style.display = 'block';
+    if(dbTextCache[id] !== undefined){ el.innerHTML = renderDbDetailHtml(id); bindDbDetailButtons(id); return; }
+    el.innerHTML = '<span class="placeholder-text">Đang tải nội dung...</span>';
+    try{
+      const data = await postBackend({action:'getText', id: id});
+      dbTextCache[id] = data.text || '';
+      el.innerHTML = renderDbDetailHtml(id);
+      bindDbDetailButtons(id);
+    }catch(err){
+      el.innerHTML = '<span style="color:#7a2a22;">Lỗi tải nội dung: ' + escapeHtmlSimple((err&&err.message)||String(err)) + '</span>';
+    }
+  }
+
+  function renderDbDetailHtml(id){
+    const text = dbTextCache[id] || '';
+    return '<div class="transcript" style="height:180px;">'+ (text ? escapeHtmlSimple(text) : '<span class="placeholder">(Chưa có văn bản)</span>') +'</div>'+
+      '<div class="btn-row" style="margin-top:8px;">'+
+        '<button class="btn small" data-db-copy="'+id+'">Copy nội dung</button>'+
+        '<button class="btn small" data-db-download-text="'+id+'">Tải văn bản (.txt)</button>'+
+      '</div>';
+  }
+
+  function bindDbDetailButtons(id){
+    const el = document.getElementById('dbDetail_'+id);
+    const copyBtn = el.querySelector('[data-db-copy]');
+    const dlBtn = el.querySelector('[data-db-download-text]');
+    if(copyBtn) copyBtn.addEventListener('click', function(){
+      navigator.clipboard.writeText(dbTextCache[id]||'').then(function(){
+        copyBtn.textContent = 'Đã copy!';
+        setTimeout(function(){ copyBtn.textContent='Copy nội dung'; }, 1500);
+      }).catch(function(){ alert('Không copy được tự động, vui lòng bôi đen và copy thủ công.'); });
+    });
+    if(dlBtn) dlBtn.addEventListener('click', function(){
+      const blob = new Blob([dbTextCache[id]||''], {type:'text/plain;charset=utf-8'});
+      downloadBlob(blob, 'doan_'+id.slice(0,8)+'.txt');
+    });
+  }
+
+  async function deleteDbRow(id){
+    if(!confirm('Xóa vĩnh viễn đoạn này (cả văn bản trong Sheet và file âm thanh trên Drive)? Không thể hoàn tác.')) return;
+    try{
+      await postBackend({action:'delete', id: id});
+      delete dbTextCache[id];
+      fetchDbList();
+    }catch(err){
+      showRuntimeError('<strong>Xóa thất bại.</strong> ' + escapeHtmlSimple((err&&err.message)||String(err)));
+    }
+  }
+
+  // ---------- Gắn sự kiện ----------
+  startBtn.addEventListener('click', startRecording);
+  pauseBtn.addEventListener('click', pauseRecording);
+  resumeBtn.addEventListener('click', function(){
+    if(state==='paused') resumeRecording();
+    else if(state==='interrupted') tryResumeAfterInterruption(true);
+  });
+  stopBtn.addEventListener('click', stopRecording);
+  recBtn.addEventListener('click', function(){
+    if(state==='idle' || state==='stopped') startRecording();
+    else if(state==='recording') pauseRecording();
+    else if(state==='paused') resumeRecording();
+    else if(state==='interrupted') tryResumeAfterInterruption(true);
+  });
+  downloadAllAudioBtn.addEventListener('click', downloadAllSegments);
+  retryBtn.addEventListener('click', function(){
+    if(retryUnfinishedSegments()===0) alert('Không còn đoạn nào cần xử lý.');
+  });
+  downloadTextBtn.addEventListener('click', function(){
+    const blob = new Blob([buildTranscriptText()], {type:'text/plain;charset=utf-8'});
+    downloadBlob(blob, slug(currentSessionName || 'VanBan') + '.txt');
+  });
+  clearBtn.addEventListener('click', cleanList);
+  refreshDbBtn.addEventListener('click', fetchDbList);
+
+  document.addEventListener('visibilitychange', function(){
+    if(document.visibilityState==='visible'){
+      if(state==='recording'){ tick(); acquireWakeLock(); }
+      else if(state==='interrupted'){ tryResumeAfterInterruption(false); }
+    }
+  });
+  window.addEventListener('online', function(){
+    if(segments.some(function(s){ return s.status==='error' || s.status==='local'; })) retryUnfinishedSegments();
+  });
+  window.addEventListener('beforeunload', function(e){
+    const busy = (state==='recording' || state==='paused' || state==='interrupted' || queueRunning ||
+                  segments.some(function(s){ return s.status==='processing' || s.status==='pending'; }));
+    if(busy){ e.preventDefault(); e.returnValue=''; }
+  });
+
+  if(backendUrlInput.value.trim()) fetchDbList();
+  recoverFromLocal();
+})();
 </script>
-
 </body>
 </html>
